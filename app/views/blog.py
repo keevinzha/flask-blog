@@ -7,7 +7,6 @@
 """
 
 from flask import abort, Blueprint, render_template, request
-from sqlalchemy.orm import defer
 from app import db
 from app.models import Article, Category, Tag, Series
 from app.models.article_activity import ArticleActivity
@@ -21,69 +20,14 @@ def get_sidebar():
     return indexes()[:2]
 
 
-class SimplePagination:
-    def __init__(self, items, page, per_page, total):
-        self.items = items
-        self.page = page
-        self.per_page = per_page
-        self.total = total
-        self.pages = max(1, (total + per_page - 1) // per_page)
-        self.has_prev = page > 1
-        self.has_next = page < self.pages
-        self.prev_num = page - 1
-        self.next_num = page + 1
-
-    def iter_pages(self, left_edge=1, right_edge=1, left_current=2, right_current=2):
-        last = 0
-        for num in range(1, self.pages + 1):
-            if (
-                num <= left_edge
-                or (self.page - left_current - 1 < num < self.page + right_current)
-                or num > self.pages - right_edge
-            ):
-                if last + 1 != num:
-                    yield None
-                yield num
-                last = num
-
-
 @blog.route("/")
 def index():
     page = request.args.get("page", 1, type=int)
-    per_page = 10
-    if page < 1:
-        abort(404)
-
-    categories, tags, available = indexes()
-    all_series_list = [s for s in available if s.is_recommended]
-    standalone = (
-        public()
-        .options(defer(Article.content))
-        .filter(
-            Article.series_id.is_(None)
-            | Article.series_id.not_in([s.id for s in all_series_list])
-        )
-        .all()
-    )
-
-    items = sorted(
-        [(a.created_at, a) for a in standalone]
-        + [(s.created_at, s) for s in all_series_list],
-        key=lambda x: x[0],
-        reverse=True,
-    )
-    items = [obj for _, obj in items]
-
-    total = len(items)
-    if page > 1 and (page - 1) * per_page >= total:
-        abort(404)
-    offset = (page - 1) * per_page
-    page_items = items[offset : offset + per_page]
-
-    pagination = SimplePagination(page_items, page, per_page, total)
+    pagination = feed().paginate(page=page, per_page=10)
+    categories, tags = get_sidebar()
     return render_template(
         "post_list.html",
-        posts=page_items,
+        posts=pagination.items,
         pagination=pagination,
         all_categories=categories,
         all_tags=tags,

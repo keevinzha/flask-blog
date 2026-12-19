@@ -398,9 +398,7 @@ def series_new():
         if Series.query.filter_by(slug=slug).first():
             flash('该slug已存在，请换一个', 'error')
             return render_template('admin/series_form.html', series=None)
-        s_theme = request.form.get('theme', '').strip() or None
-        is_recommended = bool(request.form.get('is_recommended'))
-        s = Series(title=title, slug=slug, description=description, theme=s_theme, is_recommended=is_recommended)
+        s = Series(title=title, slug=slug, description=description)
         db.session.add(s)
         db.session.commit()
         cache.clear()
@@ -411,7 +409,7 @@ def series_new():
 @admin.route('/series/<int:series_id>/edit', methods=['GET', 'POST'])
 @login_required
 def series_edit(series_id):
-    series = Series.query.get_or_404(series_id)
+    series = db.get_or_404(Series, series_id)
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
         slug = slugify(request.form.get('slug', '').strip() or title)
@@ -422,8 +420,6 @@ def series_edit(series_id):
         series.title = title
         series.slug = slug
         series.description = request.form.get('description', '').strip()
-        series.theme = request.form.get('theme', '').strip() or None
-        series.is_recommended = bool(request.form.get('is_recommended'))
         db.session.commit()
         cache.clear()
         flash('专题已更新', 'success')

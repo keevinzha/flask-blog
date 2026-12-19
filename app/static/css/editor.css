@@ -15,7 +15,7 @@
 #properties summary {font-size:14px;color:var(--muted)}
 .properties {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 0}
 .properties label {font-size:14px}
-.properties :is(select,textarea,input:not([type=checkbox])) {width:100%;display:block}
+.properties :is(select,textarea,input) {width:100%;display:block}
 #panes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;min-height:0;border-block:1px solid var(--line)}
 .workspace #source,#preview {border:0;border-radius:0;overflow:auto;padding:18px 22px 20vh;resize:none;min-height:0;min-width:0;overflow-wrap:anywhere}
 .workspace #source {font:16px/1.85 ui-monospace,monospace;scroll-padding-bottom:20vh}
@@ -33,7 +33,10 @@ body:not([data-mode=split]) #fields {width:min(780px,100%);margin:auto}
 .diffs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .diffs pre {white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:40vh;padding:10px;background:var(--surface)}
 .diffs mark {background:#fff0aa;color:#2e3440}
-#versions button {white-space:normal}
+#versions button {display:block;width:100%;text-align:left;white-space:normal}
+#versions button:disabled {cursor:default;color:var(--muted);background:var(--surface)}
+#versions details {margin-top:14px}
+#versions summary {color:var(--muted);padding:6px 0}
 @media(max-width:760px){
  .modes,#publish {display:none}
  #toggle {display:block}
@@ -57,7 +60,7 @@ body:not([data-mode=split]) #fields {width:min(780px,100%);margin:auto}
 .workspace .modes {border-radius:8px;padding:3px;background:var(--surface);gap:2px}
 .workspace .modes button {border-color:transparent;background:transparent;padding:4px 12px;color:var(--muted)}
 .workspace .modes button[aria-pressed=true] {color:var(--ink);background:var(--body-background);border-color:var(--line)}
-.workspace input[type=checkbox] {accent-color:var(--invest)}
+.properties .article-summary {grid-column:1/-1}
 .workspace #toolbar button {border-color:transparent;background:var(--surface)}
 .workspace #toolbar button:hover {border-color:var(--muted)}
 .workspace #source:focus-visible {outline-offset:-2px}

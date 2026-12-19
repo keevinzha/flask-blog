@@ -10,7 +10,7 @@ def utc_now():
 
 
 class Draft(db.Model):
-    """Private pointer to an immutable history. Public pages only query Article."""
+    """Private working copy and immutable checkpoints. Public pages only query Article."""
 
     __tablename__ = "drafts"
     id = db.Column(db.String(36), primary_key=True)

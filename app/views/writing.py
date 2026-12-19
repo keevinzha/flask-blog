@@ -29,6 +29,7 @@ from app.views.uploads import upload
 
 writing = Blueprint("writing", __name__, url_prefix="/admin/write")
 LIMIT = 2 * 1024 * 1024
+WORKING = "最新草稿"
 LENGTHS = {
     "title": 256,
     "slug": 256,
@@ -36,10 +37,9 @@ LENGTHS = {
     "section": 16,
     "topic": 64,
     "tags": 2048,
-    "theme": 64,
 }
 DEFAULT = dict.fromkeys(LENGTHS, "") | dict(
-    books=[], category=None, series=None, order=None, recommended=False
+    books=[], category=None, series=None, order=None
 )
 
 
@@ -69,13 +69,23 @@ def revision(draft, version=None):
     )
 
 
+def revision_props(rev):
+    # Ignore retired fields in old drafts without rewriting their history.
+    return {
+        key: value
+        for key, value in rev.properties.items()
+        if key in DEFAULT or key == "import_heading"
+    }
+
+
 def document(draft, rev=None):
     rev = rev or revision(draft)
     return dict(
         id=draft.id,
         version=rev.version,
+        working=rev.action == WORKING,
         source=rev.source,
-        props=rev.properties,
+        props=revision_props(rev),
         time=rev.created.isoformat() + "Z",
         published=draft.published_version,
         article=draft.article_id,
@@ -93,12 +103,10 @@ def props_from(a):
         section=a.section or "",
         topic=a.topic or "",
         tags=", ".join(t.name for t in a.tags),
-        theme=a.theme or "",
         category=a.category_id,
         series=a.series_id,
         order=a.series_order,
         books=sorted(b.id for b in a.books),
-        recommended=bool(a.is_recommended),
     )
 
 
@@ -143,6 +151,11 @@ def history(key):
         .filter_by(draft_id=d.id)
         .order_by(Revision.version.desc())
     )
+    # Old clients recorded every save as 保存. They cannot be reliably classified.
+    if request.args.get("legacy") != "1":
+        items = items.filter(
+            (Revision.action != "保存") | (Revision.version == d.version)
+        )
     return jsonify(
         [dict(version=v, action=a, time=t.isoformat() + "Z") for v, a, t in items]
     )
@@ -231,7 +244,7 @@ def validate(payload):
     for val in [p["category"], p["series"], p["order"], *p["books"]]:
         if val is not None and (type(val) is not int or not 0 <= val < 2**31):
             abort(400)
-    if None in p["books"] or type(p["recommended"]) is not bool:
+    if None in p["books"]:
         abort(400)
     removed = fields.get("import_heading")
     if removed is not None:
@@ -308,13 +321,26 @@ def conflict(key):
     return jsonify(error="草稿已有新版本", remote=document(own(key))), 409
 
 
-def append(d, source, p, action):
+def save_action(data, *, new=False):
+    if data.get("imported"):
+        return "导入" if new else "文件更新"
+    return "手动保存" if data.get("manual") is True else WORKING
+
+
+def store_revision(d, source, p, action, previous=None):
     d.title = p["title"]
-    db.session.add(
-        Revision(
-            draft_id=d.id, version=d.version, source=source, properties=p, action=action
-        )
-    )
+    # The version is a concurrency token. Only the working row can move to
+    # the new token. Manual saves and all other checkpoints are immutable.
+    if previous is not None and previous.action == WORKING:
+        row = previous
+        row.created = utc_now()
+    else:
+        row = Revision(draft_id=d.id)
+        db.session.add(row)
+    row.version = d.version
+    row.source = source
+    row.properties = p
+    row.action = action
 
 
 @writing.post("/")
@@ -349,13 +375,17 @@ def create():
         db.session.add(d)
         db.session.flush()
         if article_id:
-            append(d, article.content, props_from(article), "原稿")
+            original = props_from(article)
+            store_revision(d, article.content, original, "原稿")
             d.published_version = 1 if article.is_published else None
-            db.session.flush()
-            d.version = 2
             if article.is_published:
                 p["slug"] = article.slug
-        append(d, source, p, "导入" if data.get("imported") else "保存")
+            if source == article.content and p == original:
+                db.session.commit()
+                return jsonify(document(d)), 201
+            db.session.flush()
+            d.version = 2
+        store_revision(d, source, p, save_action(data, new=True))
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -402,8 +432,6 @@ def publish(d, rev):
     a.summary = p["summary"]
     a.section = p["section"]
     a.topic = p["topic"].strip() or None
-    a.is_recommended = p["recommended"]
-    a.theme = p["theme"] or None
     a.is_published = True
     with db.session.no_autoflush:
         a.category = resolve(Category, p["category"])
@@ -451,23 +479,34 @@ def change(key, action):
     db.session.expire_all()
     d = own(key)
     try:
+        previous = revision(d, version)
         if action == "save":
             source, p = validate(data)
             if d.article and d.article.is_published:
                 p["slug"] = d.article.slug
-            append(d, source, p, "文件更新" if data.get("imported") else "保存")
+            kind = save_action(data)
+            unchanged = source == previous.source and p == revision_props(previous)
+            pin = previous.action == WORKING and kind != WORKING
+            if unchanged and not pin:
+                # Undo the optimistic increment as well as the modified time.
+                result = document(d, previous)
+                db.session.rollback()
+                return jsonify(result)
+            store_revision(d, source, p, kind, previous)
         else:
             target = version if action == "publish" else data.get("target")
             if type(target) is not int:
                 abort(400)
             old = revision(d, target)
-            p = dict(old.properties)
+            p = revision_props(old)
             if action == "publish":
                 publish(d, old)
                 p["slug"] = d.article.slug
             elif d.article and d.article.is_published:
                 p["slug"] = d.article.slug
-            append(d, old.source, p, "发布" if action == "publish" else "恢复")
+            store_revision(
+                d, old.source, p, "发布" if action == "publish" else "恢复", previous
+            )
         db.session.commit()
     except IntegrityError:
         db.session.rollback()

@@ -66,6 +66,7 @@ def create(c):
     assert file.json["props"]["title"] == "信息熵与 KL 散度"
     data = {
         "source": file.json["source"],
+        "imported": True,
         "id": str(uuid.uuid4()),
         "props": DEFAULT
         | file.json["props"]
@@ -736,3 +737,163 @@ def test_manual_title_preserved_on_import_and_publish(app):
         article = Article.query.one()
         assert article.title == "正文一级标题"
         assert article.content == "## 二级标题\n正文"
+
+
+def test_working_copy_and_manual_checkpoints(app):
+    c = browser(app)
+    doc = c.post(
+        BASE,
+        json={
+            "id": str(uuid.uuid4()),
+            "source": "第一段",
+            "props": {"title": "历史测试", "section": "tech"},
+        },
+    ).json
+    url = BASE + doc["id"]
+    stale = doc
+
+    def history():
+        return [item["action"] for item in c.get(url + "/history").json]
+
+    for n in range(20):
+        doc["props"]["tags"] = f"标签{n}"
+        doc = c.post(url + "/save", json=doc).json
+        assert doc["working"] and history() == ["最新草稿"]
+    with app.app_context():
+        assert Revision.query.count() == 1
+    assert c.get(url + "/state").json["props"]["tags"] == "标签19"
+    assert c.post(url + "/save", json=doc).json == doc
+    for path in ("/save", "/publish", "/restore"):
+        assert c.post(url + path, json=stale).status_code == 409
+    pinned = c.post(url + "/save", json=doc | {"manual": True}).json
+    assert not pinned["working"] and history() == ["手动保存"]
+    assert c.post(url + "/save", json=pinned | {"manual": True}).json == pinned
+    doc = c.post(url + "/save", json=pinned | {"source": "草稿修改"}).json
+    doc = c.post(url + "/save", json=doc | {"source": "编辑中"}).json
+    assert history() == ["最新草稿", "手动保存"]
+    assert c.get(url + "/history/" + str(pinned["version"])).json["source"] == "第一段"
+    doc = c.post(url + "/save", json=doc | {"manual": True, "source": "第二段"}).json
+    assert history() == ["手动保存", "手动保存"]
+    doc = c.post(url + "/save", json=doc | {"source": "第三段"}).json
+    doc = c.post(url + "/publish", json=doc).json
+    assert doc["published"] == doc["version"] and history() == [
+        "发布",
+        "手动保存",
+        "手动保存",
+    ]
+    assert c.post(url + "/save", json=doc).json == doc
+    doc = c.post(url + "/save", json=doc | {"source": "未发布"}).json
+    doc = c.post(url + "/restore", json=doc | {"target": pinned["version"]}).json
+    assert history() == ["恢复", "发布", "手动保存", "手动保存"]
+    assert doc["source"] == "第一段"
+    assert c.get(url + "/export?public=1").data.decode() == "第三段"
+
+
+def test_import_and_legacy_saves(app):
+    c = browser(app)
+    url, doc = create(c)
+    doc = c.post(url + "/save", json=doc | {"source": "新稿"}).json
+    doc = c.post(
+        url + "/save", json=doc | {"imported": True, "source": "重新导入"}
+    ).json
+    assert [r["action"] for r in c.get(url + "/history").json] == ["文件更新", "导入"]
+    with app.app_context():
+        db.session.get(Revision, (doc["id"], 1)).action = "保存"
+        db.session.commit()
+    doc = c.post(url + "/save", json=doc | {"source": "又改了一次"}).json
+    assert [r["action"] for r in c.get(url + "/history").json] == [
+        "最新草稿",
+        "文件更新",
+    ]
+    assert len(c.get(url + "/history?legacy=1").json) == 3
+    assert c.get(url + "/history/1").json["source"].encode() == IMPORTED_BODY
+    assert (
+        c.post(url + "/restore", json=doc | {"target": 1}).json["source"].encode()
+        == IMPORTED_BODY
+    )
+
+
+def test_retired_article_settings_and_old_revisions(app):
+    client = browser(app)
+    retired = {"recommended": True, "theme": "intelligent_investor"}
+    url, doc = create(client)
+    with app.app_context():
+        original = db.session.get(Revision, (doc["id"], 1))
+        original.properties = original.properties | retired
+        db.session.commit()
+
+    for path in ("/admin/articles/new", url):
+        html = client.get(path).text
+        assert 'name="recommended"' not in html and 'name="theme"' not in html
+        assert 'name="series"' in html and 'name="order"' in html
+        assert "theme-toggle" in html
+    for path in ("/state", "/history/1"):
+        assert client.get(url + path).json == doc
+    doc["props"].update(retired)
+    saved = client.post(url + "/save", json=doc).json
+    assert saved["version"] == 1 and retired.keys().isdisjoint(saved["props"])
+    saved = client.post(url + "/save", json=doc | {"source": "更新"}).json
+    restored = client.post(url + "/restore", json=saved | {"target": 1}).json
+    assert retired.keys().isdisjoint(restored["props"])
+    assert client.get(url + "/export").data == SAMPLE
+    published = client.post(url + "/publish", json=restored).json
+    assert retired.keys().isdisjoint(published["props"])
+    with app.app_context():
+        article = db.session.get(Article, published["article"])
+        assert not article.is_recommended and article.theme is None
+        assert db.session.get(Revision, (doc["id"], 1)).properties["recommended"]
+        article.is_recommended, article.theme = True, "legacy"
+        db.session.commit()
+    assert "badge-featured" not in client.get("/admin/articles").text
+    assert client.post(url + "/publish", json=published).status_code == 200
+    with app.app_context():
+        article = db.session.get(Article, published["article"])
+        assert article.is_recommended and article.theme == "legacy"
+
+
+def test_retired_series_settings_and_public_list(app):
+    from app.models import Series
+    from bs4 import BeautifulSoup
+
+    c = browser(app)
+    form = dict(title="专题甲", slug="sample", theme="legacy", is_recommended="1")
+    assert c.post("/admin/series/new", data=form).status_code == 302
+    with app.app_context():
+        series = Series.query.one()
+        assert not series.is_recommended and series.theme is None
+        series.theme, series.is_recommended = "old", True
+        for n in range(12):
+            db.session.add(
+                Article(
+                    title=f"第{n}章",
+                    slug=f"chapter-{n}",
+                    content="正文",
+                    series_id=series.id,
+                    series_order=n,
+                    section="invest",
+                    is_published=n != 0,
+                )
+            )
+        db.session.commit()
+        edit = f"/admin/series/{series.id}/edit"
+    for path in ("/admin/series/new", edit):
+        html = c.get(path).text
+        assert 'name="theme"' not in html and 'name="is_recommended"' not in html
+        assert "推荐到主页" not in html and "页面主题" not in html
+        assert 'name="description"' in html and "theme-toggle" in html
+    assert c.post(edit, data=form | {"description": "专题简介"}).status_code == 302
+    with app.app_context():
+        series = Series.query.one()
+        assert series.description == "专题简介"
+        assert series.theme == "old" and series.is_recommended
+
+    def links(path):
+        page = app.test_client().get(path)
+        assert page.status_code == 200
+        soup = BeautifulSoup(page.text, "html.parser")
+        return [a["href"] for a in soup.select(".book-post h2 a")]
+
+    chapters = [f"/blog/chapter-{n}" for n in range(1, 12)]
+    assert links("/blog/") + links("/blog/?page=2") == chapters[::-1]
+    assert links("/blog/series/sample") == chapters[:10]
+    assert c.get("/blog/?page=3").status_code == 404

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/css/theme.css">
 <link rel="stylesheet" href="/static/css/highlight.css">
 <link rel="stylesheet" href="/static/css/journal.css">
-<link rel="stylesheet" href="/static/css/editor.css?v=2">
+<link rel="stylesheet" href="/static/css/editor.css?v=4">
 <script src="/static/js/theme.js?v=20261219b"></script>
 {% include '_math.html' %}
 </head>
@@ -41,9 +41,7 @@
 <label>系列<select name="series"><option value="">无</option>{% for s in series %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select></label>
 <label>章节序号<input type="number" min="0" name="order"></label>
 <label>关联书籍（多选）<select multiple name="books" size="4">{% for b in books %}<option value="{{ b.id }}">{{ b.title }}</option>{% endfor %}</select></label>
-<label>摘要<textarea name="summary" maxlength="512"></textarea></label>
-<label><input type="checkbox" name="recommended"> 推荐文章</label>
-<input type="hidden" name="theme">
+<label class="article-summary">摘要<textarea name="summary" maxlength="512"></textarea></label>
 </div>
 </details>
 </div>
@@ -66,12 +64,12 @@
 <button id="public-export">导出公开版本</button><button id="backup">下载本机副本</button>
 <button id="history">历史版本</button><button id="retry">重新同步</button>
 <button id="publish-mobile" class="primary"></button>
-<p>只同步草稿。发布前请先保存并检查预览。</p>
+<p>自动同步只更新最新草稿。点击「保存」或按 ⌘ / Ctrl + S 可保留一个历史版本。</p>
 <div id="versions"></div></dialog>
 <dialog id="compare"><button class="close">稍后处理</button><h2></h2>
 <p id="difference"></p><div class="diffs"><pre></pre><pre></pre></div>
 <button id="accept"></button><button id="merge">手动合并</button>
 <button id="copy">另存为新草稿</button><button id="download">下载本机副本</button></dialog>
 <script type="application/json" id="initial">{{ initial|tojson }}</script>
-<script defer src="/static/js/editor.js?v=20261219h"></script>
+<script defer src="/static/js/editor.js?v=20261219j"></script>
 </body></html>

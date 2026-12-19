@@ -45,7 +45,6 @@
     for (const f of fields) {
       let value = f.value;
       if (f.multiple) value = [...f.selectedOptions].map(o=>Number(o.value));
-      else if (f.type==='checkbox') value=f.checked;
       else if (['category','series','order'].includes(f.name)) value=value ? Number(value) : null;
       props[f.name]=value;
     }
@@ -76,7 +75,6 @@
     for (const f of fields) {
       const value=data.props[f.name];
       if (f.multiple) for (const o of f.options) o.selected=value.includes(Number(o.value));
-      else if (f.type==='checkbox') f.checked=value;
       else f.value=value??'';
     }
     updateLabels();
@@ -149,20 +147,36 @@
     else record();
     alertText('');
   }
-  async function save(leaving=false) {
+  let manualPending=false;
+  function finishRequest() {
+    if (busy) {busy=false;indicator();}
+    if (manualPending) {
+      manualPending=false;
+      if (!blocked) save(false,true);
+    }
+  }
+  async function save(leaving=false, manual=false) {
     if (movingTitle && leaving!==true) await movingTitle.done;
-    if (busy || blocked || composing || !dirty) return;
+    if (blocked || composing) return;
+    if (busy) {
+      if (manual) manualPending=true;
+      return;
+    }
+    if (!dirty && !(manual && current.working)) return;
     if (src.value.includes('<<<<<<< 服务器 v')) {
       status('请完成手动合并',true);
       return;
     }
-    if (refreshNeeded) { await refresh(); if (refreshNeeded || blocked || !dirty || busy) return; }
+    if (refreshNeeded) {
+      await refresh();
+      if (refreshNeeded || blocked || busy || (!dirty && !(manual && current.working))) return;
+    }
     clearTimeout(timer);
     firstChange=null;
     busy=true;
     indicator();
     const sent=counter;
-    const payload={...read(),version:current.version,id:key,article:current.article,imported};
+    const payload={...read(),version:current.version,id:key,article:current.article,imported,manual};
     try {
       const data=await api(current.version ? key+'/save':'',payload,leaving===true);
       if (!current.version && (data.source!==payload.source || different(data.props,payload.props))) {
@@ -174,9 +188,7 @@
     } catch (err) {
       if (err.remote) conflict(err.remote);
       else { busy=false; failed(err); return; }
-    } finally {
-      if (busy) { busy=false; indicator(); }
-    }
+    } finally {finishRequest();}
   }
   function different(a,b) {
     return Object.keys(a).some(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));
@@ -214,7 +226,8 @@
       alertText('请先完成同步并检查已保存的版本。'); return;
     }
     const v=current.version;
-    if (!confirm((name==='publish'?'确认公开已保存的版本 ':'恢复为新草稿，保留当前历史版本 ')+'v'+(extra.target||v)+'？')) return;
+    const promptText=name==='publish'?'确认发布已同步的内容？':'确认恢复这个版本？它会替换最新草稿，已保留的历史版本不变。';
+    if (!confirm(promptText)) return;
     busy=true;
     indicator();
     const sent=counter;
@@ -222,9 +235,9 @@
       const data=await api(key+'/'+name,{version:v,...extra});
       if (sent===counter) synced(data);
       else { current=data; record(); timer=setTimeout(save,500); }
-      alertText(name==='publish'?'已发布 v'+v+' · '+data.url:'历史版本已恢复为私有草稿');
+      alertText(name==='publish'?'已发布 · '+data.url:'历史版本已恢复为私有草稿');
     } catch (err) { if (err.remote) conflict(err.remote); else alertText(err.message); }
-    finally {busy=false;indicator();}
+    finally {finishRequest();}
   }
   function showDiff(el,a,b,label) {
     el.textContent=label+'\n';
@@ -247,6 +260,9 @@
     showDiff(b,other,local,(remote?'服务器':'待载入')+' · '+when(other.time||Date.now()));
     function images(s) {return s.match(/!\[[^\]]*\](?:\([^)]+\)|\[[^\]]*\])|^\[[^\]]+\]:.+/gm)||[];}
     $('difference').textContent='正文 '+local.source.length+' → '+other.source.length+' 字符 · 图片与引用 '+images(local.source).length+' → '+images(other.source).length+' · '+(different(local.props,other.props)?'属性有变化':'属性相同')+'。高亮显示不同的行。';
+    if (type==='file' && (current.working || dirty)) {
+      $('difference').textContent+=' 载入文件会替换最新草稿。如需保留当前内容，请先关闭对话框并点击「保存」。';
+    }
     $('accept').textContent=remote?'采用服务器版本':restore?'恢复此版本':'确认载入';
     $('accept').onclick=()=>{
       dialog.close();
@@ -276,7 +292,7 @@
     $('copy').onclick=async()=>{
       const payload=remote?local:other;
       try {
-        const data=await api('',{...payload,id:copyKey,article:null,props:{...payload.props,slug:''}});
+        const data=await api('',{...payload,id:copyKey,article:null,imported:type==='file',props:{...payload.props,slug:''}});
         if (remote) clearLocal();
         location.href=base+data.id;
       } catch(err){dialog.close();failed(err);}
@@ -467,7 +483,7 @@
     if (i>=0) {src.focus();src.setSelectionRange(i,i+q.length);}
     else alertText('正文中未找到');
   };
-  $('save').onclick=()=>blocked?conflict(blocked):save();
+  $('save').onclick=()=>blocked?conflict(blocked):save(false,true);
   $('sync').onclick=()=>{if(blocked) conflict(blocked);};
   $('more').onclick=()=>{$('versions').replaceChildren();$('actions').showModal();};
   document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -485,15 +501,29 @@
     const list=$('versions');list.replaceChildren();
     if (!current.version) {list.textContent='还没有历史版本';return;}
     try {
-      for(const item of await api(key+'/history')) {
+      const items=await api(key+'/history?legacy=1');
+      list.replaceChildren();
+      const archive=document.createElement('details');
+      const summary=document.createElement('summary');
+      archive.append(summary);
+      let count=0;
+      for (const item of items) {
         const b=document.createElement('button');
-        b.textContent='v'+item.version+' · '+item.action+' · '+when(item.time);
+        const latest=item.version===current.version;
+        const legacy=item.action==='保存' && !latest;
+        b.textContent=(latest?'当前 · ':'')+item.action+' · '+when(item.time);
+        b.disabled=latest;
         b.onclick=async()=>{
           $('actions').close();
           try { compare(await api(key+'/history/'+item.version),'restore'); }
           catch(e){alertText(e.message);}
         };
-        list.append(b);
+        if (legacy) {archive.append(b);count++;}
+        else list.append(b);
+      }
+      if (count) {
+        summary.textContent='旧版保存记录（'+count+'）';
+        list.append(archive);
       }
     } catch(e) {list.textContent=e.message;}
   };
@@ -516,7 +546,7 @@
     if (!e.isComposing && !composing && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s') {
       e.preventDefault();
       if (!$('title').value) checkHeading(true);
-      save();
+      save(false,true);
     }
   };
   addEventListener('online',async()=>{await refresh();if (dirty) checkHeading();await save();});
@@ -542,6 +572,11 @@
     local=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>({...JSON.parse(localStorage.getItem(k)),slot:k}))
       .sort((a,b)=>b.time.localeCompare(a.time))[0];
   } catch {}
+  // A local recovery copy may predate the removal of per-article settings.
+  if (local?.props) {
+    delete local.props.recommended;
+    delete local.props.theme;
+  }
   write(current);setMode(mobile.matches?'edit':lastMode||'split');indicator();
   if (local && (local.source!==current.source || different(local.props,current.props))) {
     compare(local,'local');

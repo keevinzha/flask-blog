@@ -36,11 +36,7 @@ def snapshot():
     ]
     for kind, items in [("category", cats), ("tag", tags), ("series", series)]:
         paths.extend(f"/blog/{kind}/{x.slug}" for x in items)
-    # The old list grouped recommended series and preserved standalone articles.
-    recommended = [s.id for s in series if s.is_recommended]
-    size = public().filter(
-        Article.series_id.is_(None) | Article.series_id.not_in(recommended)
-    ).count() + len(recommended)
+    size = public().count()
     paths.extend("/blog/?page=" + str(page) for page in range(2, (size + 9) // 10 + 1))
     rows = []
     for a in public().order_by(Article.id):
