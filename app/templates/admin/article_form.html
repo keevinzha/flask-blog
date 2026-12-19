@@ -27,7 +27,7 @@
 <div id="alert" role="status"></div>
 <main>
 <div id="fields">
-<input id="title" name="title" maxlength="256" placeholder="文章标题" aria-label="文章标题">
+<input id="title" name="title" maxlength="256" placeholder="文章标题（可从 # 一级标题提取）" aria-label="文章标题">
 <details id="properties" {% if not initial.version and not initial.article %}open{% endif %}>
 <summary>文章属性 · <span id="section-name"></span></summary>
 <div class="properties">
@@ -73,5 +73,5 @@
 <button id="accept"></button><button id="merge">手动合并</button>
 <button id="copy">另存为新草稿</button><button id="download">下载本机副本</button></dialog>
 <script type="application/json" id="initial">{{ initial|tojson }}</script>
-<script defer src="/static/js/editor.js"></script>
+<script defer src="/static/js/editor.js?v=20261219h"></script>
 </body></html>

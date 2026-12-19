@@ -84,6 +84,44 @@ def split_header(text):
     return (data, text[m.end() :]) if isinstance(data, dict) else ({}, text)
 
 
+def article_heading(body):
+    """Find the first nonempty ATX H1 outside code, comments and display math."""
+    offset = int(body.startswith("\ufeff"))
+    fence = None
+    for line in body[offset:].splitlines(keepends=True):
+        start = offset
+        offset += len(line)
+        if fence:
+            if fence == "-->":
+                if "-->" in line:
+                    fence = None
+            elif line.strip().rstrip(fence[0]) == "" and len(line.strip()) >= len(
+                fence
+            ):
+                fence = None
+            continue
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            fence = marker[1]
+        elif line.strip() == "$$":
+            fence = "$$"
+        elif line.lstrip().startswith("<!--") and "-->" not in line:
+            fence = "-->"
+        elif re.match(r"^ {0,3}#[ \t]", line):
+            text = line.rstrip().lstrip()[1:]
+            if len(text) > 8192:
+                return None
+            text = re.sub(r"[ \t]+#+$", "", text).strip()
+            if text:
+                # An explicit closing marker keeps a literal trailing # in C#.
+                rendered = markdown.markdown("# " + text + " #")
+                plain = html.unescape(re.sub(r"<[^>]+>", "", rendered)).strip()
+                if plain:
+                    gap = re.match(r"[ \t]*(?:\r\n|\r|\n)", body[offset:])
+                    return plain, start, offset + (gap.end() if gap else 0)
+    return None
+
+
 # Only the four audited inline coding diagrams in the original entropy article.
 DIAGRAMS = [
     "7ddc4fb415c1cc64f9b830661cd1350179664dd601033bdfd00d8b72f6855b00",

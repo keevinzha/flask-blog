@@ -1,5 +1,6 @@
 """Authenticated Markdown workspace. No draft state is read by public routes."""
 
+import hashlib
 import re
 from pathlib import Path
 from uuid import UUID
@@ -23,7 +24,7 @@ from app.models import (
     Tag,
 )
 from app.models.writing import utc_now
-from app.utils.markdown import render_markdown, split_header
+from app.utils.markdown import article_heading, render_markdown, split_header
 from app.views.uploads import upload
 
 writing = Blueprint("writing", __name__, url_prefix="/admin/write")
@@ -160,13 +161,53 @@ def export(key):
         if not d.article or not d.article.is_published:
             abort(404)
         source = d.article.content
+        rev = revision(d, d.published_version) if d.published_version else None
     else:
-        source = revision(d).source
+        rev = revision(d)
+        source = rev.source
+    # Restore the exact imported bytes only while the file is unchanged.
+    removed = (
+        rev.properties.get("import_heading") if rev and rev.source == source else None
+    )
+    if removed:
+        at, line, _ = removed
+        source = source[:at] + line + source[at:]
     filename = slugify(d.title)[:100] or "draft"
     response = Response(source.encode(), content_type="text/markdown; charset=utf-8")
     response.headers["Content-Disposition"] = f'attachment; filename="{filename}.md"'
     response.headers["X-Draft-Version"] = str(d.version)
     return response
+
+
+def import_digest(source, title):
+    return hashlib.sha256((title + "\0" + source).encode()).hexdigest()
+
+
+def move_heading(source, props, header, body, *, from_file=False):
+    heading = article_heading(body)
+    title = header.get("title")
+    if not props["title"].strip() and isinstance(title, str) and title.strip():
+        props["title"] = title.strip()[: LENGTHS["title"]]
+    if not heading:
+        return source
+    text, start, end = heading
+    if not props["title"].strip():
+        props["title"] = text[: LENGTHS["title"]]
+    # Never remove a different title or truncate the original Markdown.
+    if props["title"].strip() != text:
+        return source
+    base = len(source) - len(body)
+    start += base
+    end += base
+    result = source[:start] + source[end:]
+    if from_file:
+        # Restore the exact heading on export until the body or title changes.
+        props["import_heading"] = [
+            start,
+            source[start:end],
+            import_digest(result, text),
+        ]
+    return result
 
 
 def validate(payload):
@@ -192,6 +233,30 @@ def validate(payload):
             abort(400)
     if None in p["books"] or type(p["recommended"]) is not bool:
         abort(400)
+    removed = fields.get("import_heading")
+    if removed is not None:
+        if not (
+            isinstance(removed, list)
+            and len(removed) == 3
+            and type(removed[0]) is int
+            and isinstance(removed[1], str)
+            and isinstance(removed[2], str)
+        ):
+            abort(400)
+        at, line, digest = removed
+        if digest == import_digest(source, p["title"]):
+            if not (
+                0 <= at <= len(source)
+                and len(source.encode()) + len(line.encode()) <= LIMIT
+                and re.fullmatch(
+                    r" {0,3}#[ \t][^\r\n]+(?:(?:\r\n?|\n)(?:[ \t]*(?:\r\n?|\n))?)?",
+                    line,
+                )
+            ):
+                abort(400)
+            p["import_heading"] = removed
+    if payload.get("extract_title", not p["title"].strip()):
+        source = move_heading(source, p, *split_header(source))
     return source, p
 
 
@@ -205,17 +270,12 @@ def inspect_file():
         source = data.decode("utf-8")
     except UnicodeError:
         abort(400, "请使用 UTF-8 编码")
-    validate(dict(source=source, props={}))
+    validate(dict(source=source, props={}, extract_title=False))
     header, body = split_header(source)
-    heading = re.search(r"^#\s+(.+)$", body, re.M)
-    title = header.get("title")
-    props = {
-        "title": title.strip()
-        if isinstance(title, str) and title.strip()
-        else heading[1].strip()
-        if heading
-        else Path(f.filename).stem
-    }
+    props = {"title": request.form.get("title", "").strip()}
+    source = move_heading(source, props, header, body, from_file=True)
+    if not props["title"]:
+        props["title"] = Path(f.filename).stem[: LENGTHS["title"]]
     if isinstance(header.get("section"), str) and header["section"] in SECTIONS:
         props["section"] = header["section"]
     if isinstance(header.get("summary"), str):
@@ -225,9 +285,14 @@ def inspect_file():
 
 @writing.post("/preview")
 def preview():
-    source, p = validate(request.get_json())
-    content, toc = render_markdown(source, p["title"])
-    return jsonify(html=content, toc=toc)
+    data = request.get_json()
+    source, p = validate(data)
+    result = dict(title=p["title"])
+    if source != data["source"]:
+        result["source"] = source
+    if not data.get("title_only"):
+        result["html"], result["toc"] = render_markdown(source, p["title"])
+    return jsonify(result)
 
 
 writing.add_url_rule("/upload", view_func=upload, methods=["POST"])

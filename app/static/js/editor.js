@@ -15,7 +15,7 @@
   const session = uid();
   let prefix = namespace + key + ':';
   let recovery = prefix + session;
-  let originalSource=current.source;
+  let originalSource=current.source, originalTitle, importHeading;
   let dirty = false, composing = false, busy = false, blocked = null, imported = false;
   let counter = 0, timer, firstChange, lastInput, previewTimer, rendering = 0, stored = true;
   let refreshNeeded = false, mode, selection, checking = false;
@@ -51,7 +51,10 @@
     }
     // Textarea values normalize CRLF. Reuse the exact bytes until the first textual edit.
     const source = src.value === originalSource.replace(/\r\n?/g,'\n') ? originalSource : src.value;
-    return {source,props};
+    if (importHeading && source===originalSource && props.title===originalTitle) {
+      props.import_heading=importHeading;
+    }
+    return {source,props,extract_title:false};
   }
   function updateLabels() {
     const section=document.querySelector('[name=section]');
@@ -63,7 +66,10 @@
     $('import').textContent=current.version || current.article || src.value ? '从文件更新' : '导入 Markdown';
   }
   function write(data) {
+    movingTitle=null;
     originalSource=data.source;
+    originalTitle=data.props.title;
+    importHeading=data.props.import_heading;
     src.value=data.source;
     src.setSelectionRange(0,0);src.scrollTop=0;
     lastInput=src.value;
@@ -144,6 +150,7 @@
     alertText('');
   }
   async function save(leaving=false) {
+    if (movingTitle && leaving!==true) await movingTitle.done;
     if (busy || blocked || composing || !dirty) return;
     if (src.value.includes('<<<<<<< 服务器 v')) {
       status('请完成手动合并',true);
@@ -373,12 +380,48 @@
     }
     run();
   }
+  // Finish the line before moving it. An IME or a slow response must never
+  // replace text, a manual title or a different revision entered meanwhile.
+  let movingTitle;
+  function checkHeading(explicit=false) {
+    const source=src.value, title=$('title').value;
+    if (composing || blocked || !/^\uFEFF? {0,3}#[ \t]+\S/m.test(source)) return;
+    if (!explicit && (title.trim() || !/^\uFEFF? {0,3}#[ \t]+\S.*\n/m.test(source))) return;
+    if (movingTitle?.source===source && movingTitle.title===title) return;
+    const job={source,title};
+    movingTitle=job;
+    job.done=api('preview',{source,props:{title},extract_title:true,title_only:true})
+      .then(result=>{
+        if (movingTitle!==job || composing || blocked || $('compare').open ||
+            $('title').value!==title || !result.title) return;
+        // Text typed on the next line while parsing is safe to keep.
+        if (src.value!==source && !(source.endsWith('\n') && src.value.startsWith(source))) {
+          checkHeading();
+          return;
+        }
+        if (result.source!==undefined) {
+          let start=0;
+          while (start<result.source.length && source[start]===result.source[start]) start++;
+          src.setRangeText('',start,start+source.length-result.source.length,'preserve');
+          trackPositions();
+        } else if (title===result.title) return;
+        $('title').value=result.title;
+        change();
+      })
+      .catch(()=>{
+        if (movingTitle===job) alertText('未能提取标题，已保留完整正文。');
+      })
+      .finally(()=>{if (movingTitle===job) movingTitle=null;});
+  }
   async function importFile(file) {
     if (!file || composing || busy || blocked || uploads.size) return alertText('请先完成当前编辑和上传');
     const form=new FormData();form.append('file',file);
     try {
+      form.append('title',$('title').value);
       const inspected=await api('inspect',form);
-      const data={source:inspected.source,props:{...read().props,...inspected.props}};
+      const props=read().props;
+      delete props.import_heading;
+      const data={source:inspected.source,props:{...props,...inspected.props}};
       if (current.version || current.article || dirty || src.value) compare(data,'file');
       else {
         write(data);imported=true;change();
@@ -458,17 +501,25 @@
   $('toggle').onclick=()=>setMode(mode==='preview'?'edit':'preview');
   document.addEventListener('compositionstart',()=>{composing=true;});
   document.addEventListener('compositionend',()=>{composing=false;change();});
-  src.oninput=()=>{trackPositions();change();};
+  src.oninput=e=>{
+    trackPositions();change();
+    if (e.inputType==='insertFromPaste' || e.inputType==='insertFromDrop') checkHeading(true);
+    else if (e.inputType==='insertLineBreak' || e.inputType==='insertParagraph' ||
+             !e.inputType || e.data?.includes('\n')) checkHeading();
+  };
+  src.addEventListener('blur',()=>{if (!composing && dirty && !$('title').value) checkHeading(true);});
   $('fields').oninput=change;
   document.onkeydown=e=>{
     if (e.key.toLowerCase()==='s' && (e.ctrlKey||e.metaKey) && (e.isComposing||composing)) {
       e.preventDefault();return;
     }
     if (!e.isComposing && !composing && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s') {
-      e.preventDefault();save();
+      e.preventDefault();
+      if (!$('title').value) checkHeading(true);
+      save();
     }
   };
-  addEventListener('online',async()=>{await refresh();await save();});
+  addEventListener('online',async()=>{await refresh();if (dirty) checkHeading();await save();});
   addEventListener('offline',()=>{refreshNeeded=true;failed(new Error('网络已断开'));});
   addEventListener('focus',refresh);
   addEventListener('pageshow',refresh);

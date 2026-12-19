@@ -159,7 +159,9 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     b.screenshot(path=str(out / "articles-mobile.png"), full_page=True)
     b.get_by_role("link", name="信息熵与 KL 散度").click()
     assert b.url == url
-    text = sample.decode().replace("\r\n", "\n")
+    text = (
+        sample.decode().replace("\r\n", "\n").replace("# 信息熵与 KL 散度\n\n", "", 1)
+    )
     expect(b.locator("#source")).to_have_value(text)
     b.locator("#source").focus()
     b.locator("#source").dispatch_event("compositionstart")
@@ -276,6 +278,49 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     c.locator(".article-tabs").get_by_text("草稿").click()
     expect(c.locator(".inventory")).to_contain_text("暂无草稿")
     print("unified inventory passed")
+
+    c.goto(origin + "/admin/articles/new")
+    c.fill("#source", "# 手打标题")
+    c.locator("#source").press("Enter")
+    c.keyboard.insert_text("紧接着写下的正文")
+    expect(c.locator("#title")).to_have_value("手打标题")
+    expect(c.locator("#source")).to_have_value("紧接着写下的正文")
+    c.fill("#source", "## 小节\n\n第一段")
+    c.fill("#title", "手动指定标题")
+    c.fill("#source", "# 保留正文里的标题\n第二段")
+    c.click("#save")
+    saved(c)
+    c.reload()
+    expect(c.locator("#source")).to_have_value("# 保留正文里的标题\n第二段")
+    expect(c.locator("#title")).to_have_value("手动指定标题")
+    c.goto(origin + "/admin/articles/new")
+    c.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    c.bring_to_front()
+    c.locator("#source").focus()
+    pasted = "# 粘贴标题\n\n原文😀\n\n# 后续标题"
+    c.evaluate("text => navigator.clipboard.writeText(text)", pasted)
+    c.locator("#source").press("ControlOrMeta+v")
+    c.locator("#source").press("ControlOrMeta+s")
+    saved(c)
+    expect(c.locator("#title")).to_have_value("粘贴标题")
+    expect(c.locator("#source")).to_have_value("原文😀\n\n# 后续标题")
+    c.reload()
+    expect(c.locator("#source")).to_have_value("原文😀\n\n# 后续标题")
+    expect(c.locator("#title")).to_have_value("粘贴标题")
+    b.goto(origin + "/admin/articles/new")
+    b.set_input_files(
+        "#md",
+        dict(
+            name="filename.md",
+            mimeType="text/markdown",
+            buffer="# 手机导入\r\n\r\n## 小标题\r\n正文".encode(),
+        ),
+    )
+    expect(b.locator("#title")).to_have_value("手机导入")
+    expect(b.locator("#source")).to_have_value("## 小标题\n正文")
+    b.click("#save")
+    saved(b)
+    print("typed, pasted, manual and imported titles passed")
     assert not errors, errors
     browser.close()
     server.shutdown()

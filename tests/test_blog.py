@@ -57,6 +57,9 @@ BASE = "/admin/write/"
 SAMPLE = Path(__file__).with_name("roundtrip.md").read_bytes().replace(b"\n", b"\r\n")
 
 
+IMPORTED_BODY = SAMPLE.replace("# 信息熵与 KL 散度\r\n\r\n".encode(), b"", 1)
+
+
 def create(c):
     file = c.post(BASE + "inspect", data={"file": (io.BytesIO(SAMPLE), "测试.md")})
     assert file.status_code == 200
@@ -283,6 +286,7 @@ def test_inventory_legacy_paging_and_deletion(app):
     first = owner.get(drafts).text
     assert "共 21 篇" in first and "下一页" in first
     assert "上一页" in owner.get(drafts + "&page=2").text
+    doc["source"] = "无标题正文"
     doc["props"]["title"] = ""
     saved = owner.post(url + "/save", json=doc).json
     assert "无标题草稿" in owner.get(drafts).text
@@ -370,7 +374,8 @@ def test_publication_and_restoration(app):
     restored = admin.post(
         url + "/restore", json={"version": pub.json["version"], "target": 1}
     )
-    assert restored.json["source"].encode() == SAMPLE
+    assert restored.json["source"].encode() == IMPORTED_BODY
+    assert admin.get(url + "/export").data == SAMPLE
     assert "秘密内容" in guest.get("/blog/Keep-").text
     with app.app_context():
         assert Article.query.count() == 1
@@ -665,3 +670,69 @@ def test_shelf_groups_and_filters(app):
     assert filtered.select_one(f"section#year-{prev}")
     book = page(filtered.select_one(".cover-link")["href"])
     assert f"year={prev}" in book.find("a", string="← 返回书架")["href"]
+
+
+@pytest.mark.parametrize(
+    "markdown,title,body",
+    [
+        ("# 读书笔记\n\n## 第一章\n# 另一个", "读书笔记", "## 第一章\n# 另一个"),
+        ("\ufeff# C#\r\n\r\n正文", "C#", "\ufeff正文"),
+        ("## 章节\n    # 代码\n#标签\n> # 引用", "", None),
+        ("#   \n普通段落\n## 小节", "", None),
+        (
+            "~~~py\n# 注释\n~~~\n# **正文** ###\n内容",
+            "正文",
+            "~~~py\n# 注释\n~~~\n内容",
+        ),
+        ("```\n# 假标题\n```\n# 真标题\n内容", "真标题", "```\n# 假标题\n```\n内容"),
+        ("---\ntitle: 指定标题\n---\n# 另一个标题\n正文", "指定标题", None),
+        (
+            "---\nsummary: 摘要\n---\n# 我的标题\n正文",
+            "我的标题",
+            "---\nsummary: 摘要\n---\n正文",
+        ),
+    ],
+)
+def test_markdown_heading(app, markdown, title, body):
+    c = browser(app)
+    expected = markdown if body is None else body
+    data = {"source": markdown, "props": {"section": "tech"}, "id": str(uuid.uuid4())}
+    preview = c.post(BASE + "preview", json=data).json
+    assert preview["title"] == title and preview.get("source", markdown) == expected
+    saved = c.post(BASE, json=data).json
+    assert saved["props"]["title"] == title and saved["source"] == expected
+    original = markdown.encode()
+    imported = c.post(
+        BASE + "inspect", data={"file": (io.BytesIO(original), "文件名.md")}
+    ).json
+    assert imported["props"]["title"] == (title or "文件名")
+    assert imported["source"] == expected
+    result = c.post(BASE, json=imported | {"id": str(uuid.uuid4())}).json
+    assert c.get(BASE + result["id"] + "/export").data == original
+
+
+def test_manual_title_preserved_on_import_and_publish(app):
+    c = browser(app)
+    source = "# 正文一级标题\n\n## 二级标题\n正文"
+    imported = c.post(
+        BASE + "inspect",
+        data={
+            "file": (io.BytesIO(source.encode()), "文章.md"),
+            "title": "手动填写",
+        },
+    ).json
+    assert imported["props"]["title"] == "手动填写" and imported["source"] == source
+    saved = c.post(
+        BASE,
+        json={
+            "source": source,
+            "props": {"section": "reading"},
+            "id": str(uuid.uuid4()),
+        },
+    ).json
+    published = c.post(BASE + saved["id"] + "/publish", json=saved)
+    assert published.status_code == 200
+    with app.app_context():
+        article = Article.query.one()
+        assert article.title == "正文一级标题"
+        assert article.content == "## 二级标题\n正文"
