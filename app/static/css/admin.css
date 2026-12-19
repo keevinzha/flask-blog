@@ -11,6 +11,7 @@
 }
 [data-theme=dark] .admin {--danger:#ffb4ac}
 .admin a {flex:none}
+.admin .brand:visited {color:var(--ink)}
 .admin .brand span {font-weight:450;font-size:14px;color:var(--muted);border-left:1px solid var(--line);padding-left:12px;margin-left:3px}
 .admin #navigation {gap:clamp(14px,1.9vw,26px);margin-left:14px}
 .admin .bar .view-site, .admin #navigation .exit {margin-left:auto;font-size:14px;white-space:nowrap;color:var(--muted)}
@@ -56,8 +57,10 @@
 }
 .admin .btn {display:inline-flex;justify-content:center;align-items:center;cursor:pointer;white-space:nowrap;font-weight:550}
 .admin .btn:hover,.admin .theme-toggle:hover,.admin .menu-button:hover {background:var(--surface);border-color:var(--muted);text-decoration:none}
-.admin .btn-primary {color:var(--body-background);background:var(--tech);border-color:var(--tech)}
-.admin .btn-primary:hover {background:color-mix(in srgb,var(--tech) 72%,var(--ink))}
+/* Button labels must outrank the shared .journal a:visited color. */
+.admin .btn.btn-secondary {color:var(--ink)}
+.admin .btn.btn-primary {color:var(--body-background);background:var(--tech);border-color:var(--tech)}
+.admin .btn.btn-primary:hover {background:color-mix(in srgb,var(--tech) 72%,var(--ink))}
 .admin .btn-sm {font-size:13px;min-height:32px;padding:4px 10px;border-radius:7px}
 .admin .btn-danger {color:var(--danger);background:transparent;border-color:transparent}
 .admin .btn-danger:hover {background:color-mix(in srgb,var(--danger) 8%,transparent);border-color:currentColor}
@@ -158,4 +161,21 @@
   .article-tabs {gap:26px}
   .article-filters .admin-input {flex-basis:100%;font-size:16px}
   .article-filters .admin-select {max-width:50%}
+}
+
+/* The order and section colors mirror the homepage. */
+#homepage-copy {margin-top:44px;scroll-margin-top:24px}
+#homepage-copy h2 {margin:0 0 6px}
+#homepage-copy label {display:block;font-size:15px;font-weight:600}
+#homepage-copy textarea {width:100%;margin-top:10px;font-size:16px;padding:11px 13px;line-height:1.6}
+#homepage-copy textarea::placeholder {color:var(--muted)}
+#homepage-copy .gateways {margin:20px 0}
+#homepage-copy .gateway {padding:18px}
+#homepage-copy .gateway label {color:var(--accent);line-height:32px}
+#homepage-copy .engraving {width:46px;margin:0}
+#homepage-copy .copy-error {color:var(--danger)}
+#homepage-copy .copy-saved {color:var(--invest);background:var(--surface);border-left:3px solid;padding:10px 14px}
+@media (max-width:800px) {
+  #homepage-copy .gateways {grid-template-columns:1fr}
+  #homepage-copy .gateway {padding:14px}
 }

@@ -1,4 +1,5 @@
 {% from 'components.html' import cat_mark, theme_toggle %}
+{% set current_cat = header_cat() %}
 {% set login_page = request.endpoint == 'admin.login' %}
 {% set links = [
   ('dashboard', 'dashboard', '概览'), ('article', 'articles', '文章'),
@@ -19,13 +20,13 @@
   <link rel="stylesheet" href="/static/css/theme.css">
   {% block extra_css %}{% endblock %}
   <link rel="stylesheet" href="/static/css/journal.css">
-  <link rel="stylesheet" href="/static/css/admin.css?v=20261219b">
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261219c">
 </head>
 <body class="journal admin{% if login_page %} sign-in{% endif %}">
   <header class="masthead">
     <div class="wrap bar">
       <a class="brand" href="{{ url_for('main.index' if login_page else 'admin.dashboard') }}">
-        {{ cat_mark() }}{{ site_title }}<span>后台</span>
+        {{ cat_mark(current_cat) }}{{ site_title }}<span>后台</span>
       </a>
       {% if not login_page %}
         <button type="button" class="menu-button" aria-controls="navigation" aria-expanded="false" aria-label="菜单">☰</button>
@@ -49,7 +50,7 @@
         <div class="heading-actions">{% block actions %}{% endblock %}</div>
       </header>
     {% endif %}
-    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% with messages = get_flashed_messages(with_categories=true)|rejectattr('0', 'equalto', 'homepage')|list %}
       {% if messages %}
         <ul class="admin-flashes" role="status">
           {% for category, message in messages %}<li class="flash-{{ category }}">{{ message }}</li>{% endfor %}

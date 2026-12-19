@@ -26,10 +26,11 @@
   {% include '_math.html' %}{% endif %}
 </head>
 {% from 'components.html' import cat_mark, theme_toggle %}
+{% set current_cat = header_cat() %}
 <body class="journal" data-section="{{ active or '' }}">
   <header class="masthead">
     <div class="wrap bar">
-      <a class="brand" href="/">{{ cat_mark() }}猫窝</a>
+      <a class="brand" href="/">{{ cat_mark(current_cat) }}猫窝</a>
       <span class="current">{{ dict(nav_items).get(active,'') }}</span>
       <button class="menu-button" aria-controls="navigation" aria-expanded="false" aria-label="菜单">☰</button>
       <nav id="navigation" aria-label="主导航">

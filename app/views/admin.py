@@ -11,7 +11,11 @@ from datetime import date
 from flask import abort, Blueprint, render_template, redirect, url_for, request, flash, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from app import db, cache
+from app.catalog import CAT_MARKS, DEFAULT_INTROS, INTRO_LIMIT
+from app.models.homepage import HomepageCopy
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import defer, selectinload
+from sqlalchemy.orm.exc import StaleDataError
 from app.models import Draft, Revision, User, Article, Category, Tag, Series
 from app.models.article_activity import ArticleActivity
 from urllib.parse import urlencode
@@ -82,21 +86,90 @@ def recent_first(query):
     )
 
 
-@admin.route('/')
+def save_introductions(values, version):
+    if any(len(text) > INTRO_LIMIT or "\x00" in text for text in values.values()):
+        return f"请填写有效的纯文字，每段最多 {INTRO_LIMIT} 个字符。", 400
+    conflict = "文案已在别处更新。请先复制你的修改，再刷新页面核对最新内容。", 409
+    row = db.session.get(HomepageCopy, HomepageCopy.INTRODUCTIONS)
+    if version != (row.version if row else 0):
+        return conflict
+    if row is None:
+        row = HomepageCopy(id=HomepageCopy.INTRODUCTIONS)
+        db.session.add(row)
+    row.overrides = {
+        key: text for key, text in values.items() if text and text != DEFAULT_INTROS[key]
+    }
+    try:
+        db.session.commit()
+    except (StaleDataError, IntegrityError):
+        db.session.rollback()
+        return conflict
+    return None, 200
+
+
+@admin.route('/', methods=['GET', 'POST'])
 @login_required
 def dashboard():
+    if request.method == "POST":
+        version = request.form.get("version", type=int)
+        if version is None or not DEFAULT_INTROS.keys() <= request.form.keys():
+            abort(400)
+        values = {key: request.form[key].strip() for key in DEFAULT_INTROS}
+        error, status = save_introductions(values, version)
+        if not error:
+            flash("已保存，首页和板块页已更新。", "homepage")
+            return redirect(url_for("admin.dashboard", _anchor="homepage-copy"))
+    else:
+        row = db.session.get(HomepageCopy, HomepageCopy.INTRODUCTIONS)
+        version = row.version if row else 0
+        values = DEFAULT_INTROS | (row.overrides if row else {})
+        error, status = None, 200
     article_count, published_count = article_inventory().with_entities(
         db.func.count(), db.func.count(db.case((Article.is_published.is_(True), 1)))
     ).one()
     return render_template(
         "admin/dashboard.html",
+        cats=CAT_MARKS,
+        intros=values,
+        intro_defaults=DEFAULT_INTROS,
+        intro_limit=INTRO_LIMIT,
+        intro_version=version,
+        intro_error=error,
         article_count=article_count,
         recent=recent_first(article_inventory().options(defer(Article.content))).limit(6).all(),
         published_count=published_count,
         category_count=Category.query.count(),
         tag_count=Tag.query.count(),
         today_views=ArticleActivity.today_total(),
-    )
+    ), status
+
+
+@admin.route("/cats", methods=["GET", "POST"])
+@login_required
+def dashboard_cats():
+    row = db.session.get(HomepageCopy, HomepageCopy.HEADER_CAT)
+    if request.method == "POST":
+        key = request.form.get("cat")
+        version = request.form.get("version", type=int)
+        if key not in CAT_MARKS or version is None:
+            abort(400)
+        if version == (row.version if row else 0):
+            if row is None:
+                row = HomepageCopy(id=HomepageCopy.HEADER_CAT)
+                db.session.add(row)
+            row.overrides = {"cat": key}
+            try:
+                db.session.commit()
+            except (IntegrityError, StaleDataError):
+                db.session.rollback()
+            else:
+                flash(f"已将前后台页眉更新为「{CAT_MARKS[key][0]}」。", "success")
+                return redirect(url_for("admin.dashboard_cats"))
+        flash("页眉猫头已在别处更新，已载入最新选择，请核对后再保存。", "error")
+        row = db.session.get(HomepageCopy, HomepageCopy.HEADER_CAT)
+    return render_template(
+        "admin/cats.html", cats=CAT_MARKS, version=row.version if row else 0
+    ), 409 if request.method == "POST" else 200
 
 
 @admin.route('/articles')

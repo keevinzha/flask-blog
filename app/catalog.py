@@ -3,13 +3,48 @@
 from sqlalchemy import and_
 from sqlalchemy.orm import selectinload, joinedload, defer
 from app.models import Article, Book, Category, Series, Tag
+from app.models.homepage import HomepageCopy
+from app import db
 
 SECTIONS = {
     "tech": ("技术", "数学、机器学习与医学影像"),
     "invest": ("投资", "投资阅读、行业研究与复盘"),
     "reading": ("阅读", "正在读的书与读后随笔"),
 }
+DEFAULT_INTROS = {
+    "home": "一个关于技术、投资与阅读的个人博客。",
+    **{key: description for key, (_, description) in SECTIONS.items()},
+}
+INTRO_LIMIT = 160
+
+
+def introductions():
+    settings = db.session.get(HomepageCopy, HomepageCopy.INTRODUCTIONS)
+    return DEFAULT_INTROS | (settings.overrides if settings else {})
+
+
+DEFAULT_CAT = "christmas"
+# Launch times are in Beijing time. The favicon marks the first published post.
+CAT_MARKS = {
+    "christmas": ("圣诞猫", "一只耳朵藏进帽子，另一只留着听雪。", "2026-12-19 14:01"),
+    "classic": ("眯眼猫", "两弯笑眼、四根胡须，猫窝的第一版页眉头像。", "2026-12-19 13:23"),
+    "favicon": ("小黑猫", "从浏览器标签页里探出头来的小黑猫。", "2022-03-28 23:29"),
+}
+
+
+def header_cat():
+    settings = db.session.get(HomepageCopy, HomepageCopy.HEADER_CAT)
+    key = settings.overrides.get("cat") if settings else None
+    return key if isinstance(key, str) and key in CAT_MARKS else DEFAULT_CAT
+
+
 TOOLS = [
+    dict(
+        name="小猫头像册",
+        path="/playground/cats",
+        order=0,
+        description="看看猫窝用过的小猫头。",
+    ),
     dict(
         name="深度工作记录表",
         path="/deep-work",

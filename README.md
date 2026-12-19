@@ -2,6 +2,14 @@
 
 单一 Flask 应用。生产站点继续用原域名和 /blog/<slug>。文章页、编辑器和预览共享 Python Markdown 渲染器、正文样式和 MathJax。保留原始 Markdown，生成的 HTML 不回写。
 
+## 小猫头像册
+
+在 [后台 → 概览 → 页眉猫头](/admin/cats) 选择并保存头像，前后台页眉和 [小猫头像册](/playground/cats) 的当前标记会同步更新。浏览器标签页图标保持不变。猫头和首页文案分别保存在 `homepage_copy` 表的第 2 和第 1 条记录中，独立更新。首次选择前沿用圣诞猫。新增款式时在 `app/catalog.py` 的 `CAT_MARKS` 顶部登记并在 `app/templates/_cat.svg` 里绘制，保留旧款的标识和图形。
+
+## 首页文案
+
+在「后台 → 概览 → 首页文案」修改首页介绍和技术、投资、阅读三个板块的介绍。每段最多 160 个字符，按纯文本显示。保存后首页和对应板块页同步更新，留空后保存可恢复该项默认值。
+
 ## 写作
 
 1. 在「后台 → 文章」选「新建文章」或「导入 Markdown」。导入时再点一次文件选择按钮，也可以直接拖入 .md。新文章可以先空着板块。稳定登录后，输入暂停约 2 秒自动保存，持续输入每 15 秒尝试一次，⌘/Ctrl + S 可立即保存。在「文章管理」按全部、草稿或已发布筛选，点「编辑」继续写作。每篇文章只显示一次，已发布文章的后续草稿标为「有未发布修改」。删除草稿会同时删除其历史版本。
@@ -46,13 +54,15 @@ gunicorn -w 2 -b 127.0.0.1:5187 run:app
 
 ## 数据迁移与回退
 
+已有 c382ba7f820d 的站点只需运行 `flask --app run db upgrade 28d137e65c4a`，新增 homepage_copy 表。尚未保存文案时沿用原始介绍。回退应用时保留该表，已保存数据会阻止降级删除。
+
 原库版本为 1ccea247d32d。新增结构版本 c382ba7f820d，含 articles.section、articles.topic、article_books、drafts、draft_revisions。公共读取源为 articles，草稿每次保存创建不可变历史。首次修改旧文时先留存原稿。app/classification.json 用作一次性原路径匹配清单，app/migration.py 校验书目、章节、内容与日期，不会修改原分类或根据标题重建 slug。
 
 先在隔离库演练。上线前另备份当前应用、依赖、数据库和存储配置，暂停写操作，核对连接目标和备份可恢复性。以下命令针对已有原库或其副本，不能对空库直接套用旧站数据清单。
 
 ~~~sh
 flask --app run db current
-flask --app run db upgrade c382ba7f820d
+flask --app run db upgrade 28d137e65c4a
 flask --app run classify
 flask --app run classify --apply
 flask --app run classify

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% from 'components.html' import cat_mark %}
+{% block title %}小猫头像册 · 猫窝{% endblock %}
+{% block description %}猫窝用过的猫头图标，收录页眉头像和浏览器标签页图标。{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/cats.css?v=2">{% endblock %}
+{% block content %}
+<a class="crumb" href="{{ url_for('main.playground') }}">← Playground</a>
+<header class="intro">
+  <h1>小猫头像册</h1>
+  <p>从浏览器的小角落到「猫窝」左边，这里住着猫窝用过的每一只小猫头。</p>
+</header>
+<div class="cat-album">
+  {% for key, (title, caption, launched) in cats.items() %}
+    {% set tab = key == 'favicon' %}
+    {% set file = url_for('static', filename='favicon.ico') if tab else url_for('main.cat_svg', variant=key) %}
+    <article class="portrait {{ key }}">
+      <div class="print">
+        <span class="number">Nº {{ '%02d'|format(loop.revindex) }}</span>
+        {% if key == current_cat %}<span class="wearing">当前页眉</span>{% endif %}
+        {{ cat_mark(key) }}
+        <svg class="ornaments" viewBox="0 0 320 250" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          {% if key == 'christmas' %}
+            <path d="M56 84v22m-10-16 20 10m-20 0 20-10M260 155v25m-11-19 22 13m-22 0 22-13"/>
+            <g fill="currentColor" stroke="none"><circle cx="80" cy="181" r="3"/><circle cx="242" cy="61" r="2.5"/><circle cx="269" cy="114" r="3"/><circle cx="105" cy="55" r="2"/><circle cx="149" cy="218" r="2"/></g>
+          {% elif key == 'classic' %}
+            <path d="M63 90q0 12 9 12-9 0-9 12 0-12-9-12 9 0 9-12ZM252 147q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13ZM235 74v12m-6-6h12M86 179v10m-5-5h10"/>
+          {% else %}
+            <path d="M70 81h12m-6-6v12m172 79h12m-6-6v12M55 151h7v7h-7zM237 94h6v6h-6z" stroke-width="3" stroke-linecap="square"/>
+          {% endif %}
+        </svg>
+      </div>
+      <h2 class="rule">{{ title }}<a href="{{ file }}" download="maowo-{{ key }}.{{ 'ico' if tab else 'svg' }}" aria-label="下载{{ title }}图标">下载 {{ 'ICO' if tab else 'SVG' }} ↓</a></h2>
+      <time datetime="{{ launched.replace(' ', 'T') }}+08:00" title="北京时间">上线于 {{ launched }}</time>
+      <p>{{ caption }}</p>
+    </article>
+  {% endfor %}
+</div>
+{% endblock %}

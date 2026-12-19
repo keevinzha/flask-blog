@@ -46,8 +46,9 @@
     </div>
   </section>
   <section>
-    <h2>内容管理</h2>
+    <h2 class="rule">内容管理<a href="#homepage-copy">首页文案 ↓</a></h2>
     <nav class="shortcuts" aria-label="管理快捷入口">
+      <a href="{{ url_for('admin.dashboard_cats') }}">页眉猫头 <span>{{ cats[current_cat][0] }} →</span></a>
       <a href="{{ url_for('admin.categories') }}">分类管理 <span>{{ category_count }} →</span></a>
       <a href="{{ url_for('admin.tags') }}">标签管理 <span>{{ tag_count }} →</span></a>
       <a href="{{ url_for('admin.series_list') }}">专题管理 <span>→</span></a>
@@ -57,4 +58,33 @@
     </nav>
   </section>
 </div>
+<section id="homepage-copy" aria-labelledby="copy-heading">
+  <h2 class="rule" id="copy-heading">首页文案<a href="/" target="_blank" rel="noopener">查看首页 ↗</a></h2>
+  <p class="form-hint">板块介绍会同时显示在首页和对应的板块页。每段最多 {{ intro_limit }} 个字符，留空保存可恢复该项的默认文案。</p>
+  {% if intro_error %}<p role="alert" class="copy-error">{{ intro_error }}</p>{% endif %}
+  {% for message in get_flashed_messages(category_filter=['homepage']) %}
+    <p role="status" class="copy-saved">{{ message }}</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('admin.dashboard', _anchor='homepage-copy') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ intro_version }}">
+    <label for="intro-home">「猫窝」下方的介绍</label>
+    <textarea id="intro-home" name="home" class="admin-textarea" rows="2"
+              maxlength="{{ intro_limit }}" placeholder="{{ intro_defaults.home }}">{{ intros.home }}</textarea>
+    <div class="gateways">
+      {% for key, pair in sections.items() %}
+        <div class="gateway {{ key }}">
+          {{ icon(key) }}
+          <label for="intro-{{ key }}">{{ pair[0] }}板块介绍</label>
+          <textarea id="intro-{{ key }}" name="{{ key }}" class="admin-textarea" rows="3"
+                    maxlength="{{ intro_limit }}" placeholder="{{ intro_defaults[key] }}">{{ intros[key] }}</textarea>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="heading-actions">
+      <button type="submit" class="btn btn-primary">保存首页文案</button>
+      <button type="reset" class="btn btn-secondary">撤销本次编辑</button>
+    </div>
+  </form>
+</section>
 {% endblock %}

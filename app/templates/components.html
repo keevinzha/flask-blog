@@ -43,7 +43,13 @@
 </svg>
 {% endmacro %}
 
-{% macro cat_mark() %}<svg viewBox="0 0 40 36" width="34" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 16 6 3l9 7q5-2 10 0l9-7 1 13q5 16-15 16T5 16Z"/><path d="M11 19q2 3 5 0m8 0q2 3 5 0m-11 5q2 2 4 0M2 22l5 1m-5 4 5-1m31-4-5 1m5 4-5-1"/></svg>{% endmacro %}
+{% macro cat_mark(variant) -%}
+  {% if variant == 'favicon' %}
+    <img class="cat-mark" data-cat="favicon" src="{{ url_for('static', filename='favicon.ico', v='cat') }}" alt="" width="32" height="32">
+  {% else %}
+    {% include "_cat.svg" %}
+  {% endif %}
+{%- endmacro %}
 
 {% macro theme_toggle() %}
 <button type="button" title="切换主题" class="theme-toggle" onclick="toggleTheme()" aria-label="切换主题">

@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
 {% from 'components.html' import shelf,icon %}
 {% block title %}{{ sections[active][0] }} · 猫窝{% endblock %}
+{% block description %}{{ description }}{% endblock %}
 {% block content %}
-<header class="intro">{{ icon(active) }}<h1>{{ sections[active][0] }}</h1><p>{{ sections[active][1] }}</p></header>
+<header class="intro">{{ icon(active) }}<h1>{{ sections[active][0] }}</h1><p>{{ description }}</p></header>
 {% if active=='reading' and not filtered %}
 {% if books %}<h2>正在读</h2>{{ shelf(books,'reading') }}{% endif %}
 <a class="more" href="/books">我的书架 →</a>

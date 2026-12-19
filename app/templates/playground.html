@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
+{% from 'components.html' import cat_mark %}
 {% block title %}Playground · 猫窝{% endblock %}
 {% block content %}
 <h1>Playground</h1>
 {% for tool,note in tools %}<section class="tool">
+{% if tool.path == url_for('main.cat_gallery') %}<span class="engraving">{{ cat_mark(current_cat) }}</span>{% endif %}
 {% if tool.image %}<img alt="" src="{{ tool.image }}">{% endif %}
 <h2><a href="{{ tool.path }}">{{ tool.name }} ↗</a></h2><p>{{ tool.description }}</p>
 {% if note %}<a href="{{ url_for('blog.article_detail',slug=note.slug) }}">相关阅读 · {{ note.title }}</a>{% endif %}

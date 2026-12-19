@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% from 'components.html' import rows, shelf, projects_list,icon %}
+{% block description %}{{ intros.home }}{% endblock %}
 {% block content %}
-<header class="intro"><h1>猫窝</h1><p>一个关于技术、投资与阅读的个人博客。</p></header>
+<header class="intro"><h1>猫窝</h1><p>{{ intros.home }}</p></header>
 <div class="gateways">
 {% for key,pair in sections.items() %}
   {% set article=latest[key] %}
   <section class="gateway {{ key }}">
     {{ icon(key) }}
     <h2><a href="/{{ key }}">{{ pair[0] }} <span>↗</span></a></h2>
-    <p>{{ pair[1] }}</p>
+    <p>{{ intros[key] }}</p>
     {% if article %}<div><time>{{ article.created_at.strftime('%Y-%m-%d') }}</time>
     <a href="{{ url_for('blog.article_detail',slug=article.slug) }}">{{ article.title }}</a></div>{% endif %}
   </section>

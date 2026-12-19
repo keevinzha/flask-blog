@@ -1,0 +1,20 @@
+{% set festive = variant == 'christmas' -%}
+<svg xmlns="http://www.w3.org/2000/svg" class="cat-mark" data-cat="{{ variant }}"
+     viewBox="{{ '0 -15 46 50' if festive else '0 0 40 36' }}"
+     {% if standalone %}width="{{ 460 if festive else 400 }}" height="{{ 500 if festive else 360 }}"
+     {% else %}width="{{ 39 if festive else 34 }}" height="{{ 42 if festive else 32 }}" aria-hidden="true"{% endif %}
+     fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  {% if standalone %}<title>猫窝 · {{ '圣诞猫' if festive else '眯眼猫' }}</title>{% endif %}
+  <path d="M5 16 6 3l9 7q5-2 10 0l9-7 1 13q5 16-15 16T5 16Z"/>
+  <path d="M11 19q2 3 5 0m8 0q2 3 5 0m-11 5q2 2 4 0M2 22l5 1m-5 4 5-1m31-4-5 1m5 4-5-1"/>
+  {% if festive %}
+  <g stroke-width="1.55">
+    <path fill="#d93640" d="M12 6C16-5 23-13 30-13Q39-13 41 0L34-4 33 10Z"/>
+    <path d="M34-4Q32-6 29-6L33 0 33 7" stroke="#a42032" fill="#a42032" stroke-width="1"/>
+    <path d="M19-1Q21-5 25-7" stroke="#ff8b7c" stroke-width="1.5"/>
+    <path d="M34-4Q32-6 30-6" stroke-width="1.35"/>
+    <path fill="#fffaf0" d="M12 4Q23 3 35 9C38 10 36 16 33 15Q21 10 12 10C8 10 8 4 12 4Z"/>
+    <circle cx="40.5" cy="1" r="4" fill="#fffaf0"/>
+  </g>
+  {% endif %}
+</svg>

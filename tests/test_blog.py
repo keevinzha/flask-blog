@@ -74,6 +74,120 @@ def create(c):
     return BASE + data["id"], first.json
 
 
+def test_cat_album_and_downloads(app):
+    from xml.etree import ElementTree
+
+    from bs4 import BeautifulSoup
+
+    from app.catalog import CAT_MARKS, DEFAULT_CAT
+
+    guest = app.test_client()
+    url = "/playground/cats"
+    assert f'href="{url}"' in guest.get("/playground").text
+    assert url in guest.get("/sitemap.xml").text
+    for path in ("/", "/admin/login", "/playground", url):
+        page = BeautifulSoup(guest.get(path).data, "html.parser", from_encoding="utf-8")
+        assert page.select_one(".brand .cat-mark")["data-cat"] == DEFAULT_CAT
+    assert len(page.select(".portrait")) == len(CAT_MARKS)
+    assert len(page.select(".wearing")) == 1
+    assert page.select_one(f".{DEFAULT_CAT} .wearing")
+    for key, (name, _, launched) in CAT_MARKS.items():
+        card = page.select_one(f".portrait.{key}")
+        assert name in card.h2.text
+        assert card.time.text == f"上线于 {launched}"
+        assert card.time["datetime"] == launched.replace(" ", "T") + "+08:00"
+        if key == "favicon":
+            assert card.time["datetime"] == "2022-03-28T23:29+08:00"
+        file = guest.get(card.select_one("a[download]")["href"])
+        assert file.status_code == 200
+        if key == "favicon":
+            assert file.data == Path("app/static/favicon.ico").read_bytes()
+            continue
+        assert file.mimetype == "image/svg+xml"
+        assert "attachment" in file.headers["Content-Disposition"]
+        svg = ElementTree.fromstring(file.data)
+        assert svg.attrib["data-cat"] == key
+        assert svg.tag == "{http://www.w3.org/2000/svg}svg"
+        assert (svg.find(".//{*}circle") is not None) == (key == "christmas")
+    assert guest.get(url + "/unknown.svg").status_code == 404
+
+
+def test_cat_picker_permissions_persistence_and_copy_isolation(app):
+    from bs4 import BeautifulSoup
+    from app.catalog import DEFAULT_INTROS
+
+    guest, admin = app.test_client(), browser(app)
+    url = "/admin/cats"
+    data = {"cat": "classic", "version": 0}
+    assert guest.get(url).status_code == 302
+    assert guest.post(url, data=data).status_code == 302
+    with app.app_context():
+        db.session.get(User, 2).is_admin = False
+        db.session.commit()
+    assert browser(app, 2).post(url, data=data).status_code == 403
+    assert admin.post(url, data={"version": 0}).status_code == 400
+    assert admin.post(url, data=data | {"cat": "../other"}).status_code == 400
+    assert admin.post(url, data=data).status_code == 302
+    assert admin.post(url, data=data | {"cat": "favicon"}).status_code == 409
+    assert 'data-cat="classic"' in guest.get("/").text
+
+    copy = DEFAULT_INTROS | {"home": "这里是猫窝", "version": 0}
+    assert admin.post("/admin/", data=copy).status_code == 302
+    assert 'data-cat="classic"' in guest.get("/").text
+    assert admin.post(url, data={"cat": "favicon", "version": 1}).status_code == 302
+    for path in ("/", "/tech", "/playground", "/admin/login", "/playground/cats"):
+        page = BeautifulSoup(guest.get(path).text, "html.parser")
+        assert page.select_one(".brand img")["data-cat"] == "favicon"
+    assert page.select_one(".favicon .wearing")
+    assert len(page.select(".wearing")) == 1
+    assert "这里是猫窝" in guest.get("/").text
+    page = BeautifulSoup(browser(app).get(url).text, "html.parser")
+    assert page.select_one("input[name=cat][checked]")["value"] == "favicon"
+    app.config["WTF_CSRF_ENABLED"] = True
+    assert admin.post(url, data={"cat": "christmas", "version": 2}).status_code == 400
+
+
+def test_homepage_copy_defaults_persistence_and_conflict(app):
+    from app.catalog import DEFAULT_INTROS, INTRO_LIMIT
+
+    admin = browser(app)
+    guest = app.test_client()
+    data = {
+        "home": '欢迎到猫窝 <script>alert("猫")</script>',
+        "tech": "算法与实践",
+        "invest": "投资小记",
+        "reading": "我的书架与书摘",
+        "version": 0,
+    }
+    assert all(value in guest.get("/").text for value in DEFAULT_INTROS.values())
+    assert guest.post("/admin/", data=data).status_code == 302
+    with app.app_context():
+        db.session.get(User, 2).is_admin = False
+        db.session.commit()
+    assert browser(app, 2).post("/admin/", data=data).status_code == 403
+    assert admin.post("/admin/", data={"version": 0}).status_code == 400
+    long = data | {"tech": "长" * (INTRO_LIMIT + 1)}
+    assert admin.post("/admin/", data=long).status_code == 400
+    result = admin.post("/admin/", data=data)
+    assert result.status_code == 302 and result.location.endswith("#homepage-copy")
+    assert "首页和板块页已更新" in admin.get("/admin/").text
+    home = guest.get("/").text
+    assert "&lt;script&gt;" in home and data["home"] not in home
+    for key in ("tech", "invest", "reading"):
+        assert data[key] in home and data[key] in guest.get("/" + key).text
+        assert data[key] in browser(app).get("/admin/").text
+    assert admin.post("/admin/", data=data | {"tech": "旧稿"}).status_code == 409
+    assert data["tech"] in guest.get("/tech").text
+    assert (
+        admin.post("/admin/", data=data | {"tech": "  ", "version": 1}).status_code
+        == 302
+    )
+    assert DEFAULT_INTROS["tech"] in guest.get("/tech").text
+    assert data["reading"] in guest.get("/").text
+    app.config.update(WTF_CSRF_ENABLED=True)
+    assert admin.post("/admin/", data=data | {"version": 2}).status_code == 400
+
+
 def test_https_editor_referrer_and_csrf(app):
     client = browser(app)
     url, doc = create(client)

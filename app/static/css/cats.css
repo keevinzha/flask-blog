@@ -1,0 +1,63 @@
+.cat-album {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.portrait {--tone:var(--tech)}
+.portrait.christmas {--tone:var(--invest)}
+.portrait.favicon {--tone:var(--reading)}
+.portrait .print {
+  position:relative;display:grid;place-items:center;aspect-ratio:32/25;
+  border:1px solid color-mix(in srgb,var(--tone) 19%,var(--body-background));
+  border-radius:12px;
+  background:color-mix(in srgb,var(--tone) 8%,var(--body-background));
+}
+.portrait .ornaments {position:absolute;inset:0;width:100%;height:100%;color:var(--tone);opacity:.5}
+.portrait .number,.portrait .wearing {position:absolute;top:15px;color:var(--tone);font-size:13px;font-weight:550}
+.portrait .number {left:18px;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.portrait .wearing {right:18px}
+.portrait .wearing::before {content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin-right:6px;vertical-align:2px}
+.print .cat-mark,.print img {width:40%;height:auto}
+.print img {image-rendering:pixelated}
+.christmas .cat-mark {width:46%;margin-left:5%}
+.cat-album .portrait h2 {margin:17px 0 6px;font-size:1.2rem}
+.cat-album .portrait h2 a {flex:none;color:var(--tone);font-size:14px}
+.cat-album .portrait time {display:block;margin-bottom:8px;font-size:13px;color:var(--tone)}
+.cat-album .portrait p {margin:0;color:var(--muted);font-size:15px}
+@media(max-width:800px) {
+  .cat-album {grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 20px}
+}
+@media(max-width:580px) {
+  .cat-album {grid-template-columns:1fr}
+  .cat-album .portrait h2 {margin-top:12px}
+}
+
+/* The preview uses the same mark and wordmark spacing as the masthead. */
+#cat-picker fieldset {margin:0;padding:0;min-width:0;border:0}
+#cat-picker legend {padding:0;color:var(--muted);font-size:15px}
+#cat-picker .cat-album {margin:24px 0 30px}
+#cat-picker label {cursor:pointer;min-width:0}
+#cat-picker input[type=radio] {position:absolute;top:16px;left:16px;width:18px;height:18px;margin:0;accent-color:var(--tone);cursor:pointer}
+#cat-picker .print:has(:checked) {border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+#cat-picker label:hover .print {border-color:var(--tone)}
+#cat-picker strong {display:block;text-align:center;font-size:17px;margin-top:12px}
+#cat-picker .cat-preview {display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:22px;border-top:1px solid var(--line)}
+.cat-preview>span:first-child {color:var(--muted);font-size:14px}
+.cat-preview .btn {margin-left:auto}
+@media (max-width:800px) {
+  #cat-picker .cat-album {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  #cat-picker .print {aspect-ratio:1}
+}
+@media (max-width:620px) {
+  #cat-picker .cat-album {grid-template-columns:1fr}
+  #cat-picker label {position:relative;display:grid;align-items:center}
+  #cat-picker .print {width:100%;aspect-ratio:auto;height:98px;justify-items:start;padding-left:50px;box-sizing:border-box}
+  #cat-picker input[type=radio] {top:50%;transform:translateY(-50%)}
+  #cat-picker .cat-mark {margin:0}
+  #cat-picker .print .cat-mark {width:60px}
+  #cat-picker .christmas .print .cat-mark {width:68px}
+  #cat-picker strong {position:absolute;left:40%;margin:0;font-size:16px}
+  #cat-picker .wearing {top:50%;transform:translateY(-50%);right:13px}
+  #cat-picker .cat-preview {gap:10px}
+}
+@media (max-width:390px) {
+  #cat-picker strong {left:128px}
+  #cat-picker .wearing {font-size:12px}
+  #cat-picker .cat-preview .btn {width:100%;margin-top:6px}
+}

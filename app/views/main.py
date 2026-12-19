@@ -81,7 +81,8 @@ def sitemap():
         ('/books', '0.7', 'monthly'),
     ]
     static_pages.extend((path,'0.8','weekly') for path in
-        ['/tech','/invest','/reading','/archive','/playground','/deep-work']+
+        ['/tech','/invest','/reading','/archive','/playground']+
+        [tool['path'] for tool in TOOLS]+
         [f'/books/{b.id}' for b in shelf('all')])
     for path, priority, changefreq in static_pages:
         urls.append({

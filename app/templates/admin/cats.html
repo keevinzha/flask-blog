@@ -1,0 +1,48 @@
+{% extends "admin/admin_base.html" %}
+{% from 'components.html' import cat_mark %}
+{% block title %}页眉猫头 – {{ site_title }}{% endblock %}
+{% block header_title %}页眉猫头{% endblock %}
+{% block breadcrumb %}<a href="{{ url_for('admin.dashboard') }}">← 概览</a>{% endblock %}
+{% block actions %}<a class="btn btn-secondary" href="{{ url_for('main.cat_gallery') }}" target="_blank" rel="noopener">小猫头像册 ↗</a>{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/cats.css?v=3">{% endblock %}
+
+{% block content %}
+<form id="cat-picker" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="version" value="{{ version }}">
+  <fieldset>
+    <legend>选择「猫窝」左侧的小猫头。保存后，博客和后台都会使用它。</legend>
+    <div class="cat-album">
+      {% for key, (name, caption, launched) in cats.items() %}
+        <label class="portrait {{ key }}">
+          <span class="print">
+            <input type="radio" name="cat" value="{{ key }}" required
+                   {% if key == current_cat %}checked{% endif %}>
+            {% if key == current_cat %}<span class="wearing">当前使用</span>{% endif %}
+            {{ cat_mark(key) }}
+          </span>
+          <strong>{{ name }}</strong>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="cat-preview">
+    <span>页眉预览</span>
+    <span class="brand">{{ cat_mark(current_cat) }}{{ site_title }}</span>
+    <button class="btn btn-primary" type="submit">保存猫头</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const picker = document.getElementById('cat-picker');
+  function previewCat() {
+    const choice = picker.querySelector('input[name=cat]:checked');
+    const icon = choice.closest('label').querySelector('.cat-mark');
+    picker.querySelector('.cat-preview .cat-mark').replaceWith(icon.cloneNode(true));
+  }
+  picker.addEventListener('change', previewCat);
+  window.addEventListener('pageshow', previewCat);
+</script>
+{% endblock %}

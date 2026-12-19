@@ -27,11 +27,12 @@ def create_app(config_name="default"):
     cache.init_app(app)
 
     from app.views.writing import writing
-    from app.catalog import SECTIONS
+    from app.catalog import SECTIONS, header_cat
     from app.migration import classify
 
     app.register_blueprint(writing)
     app.cli.add_command(classify)
+    app.add_template_global(header_cat)
 
     vendor = Path(app.root_path).parent / "node_modules"
 

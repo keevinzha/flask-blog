@@ -1,8 +1,17 @@
 from collections import Counter, defaultdict
-from flask import render_template, request
+from flask import Response, abort, render_template, request
 
 from app import db
-from app.catalog import SECTIONS, TOOLS, feed, public, shelf, notes
+from app.catalog import (
+    CAT_MARKS,
+    SECTIONS,
+    TOOLS,
+    feed,
+    introductions,
+    public,
+    shelf,
+    notes,
+)
 from app.models import Book, Project
 from app.views.main import main
 
@@ -12,6 +21,7 @@ def index():
     latest = {k: feed(k).first() for k in SECTIONS}
     return render_template(
         "home.html",
+        intros=introductions(),
         latest=latest,
         recent=feed().limit(6).all(),
         books=shelf().limit(4).all(),
@@ -53,6 +63,7 @@ def section_page(section):
     ]
     return render_template(
         "section.html",
+        description=introductions()[section],
         active=section,
         posts=filtered,
         groups=groups,
@@ -94,7 +105,28 @@ def playground():
         "playground.html",
         active="playground",
         tools=[
-            (t, public().filter_by(slug=t.get("related")).first())
+            (
+                t,
+                public().filter_by(slug=t["related"]).first()
+                if t.get("related")
+                else None,
+            )
             for t in sorted(TOOLS, key=lambda item: item["order"])
         ],
+    )
+
+
+@main.get("/playground/cats")
+def cat_gallery():
+    return render_template("cats.html", active="playground", cats=CAT_MARKS)
+
+
+@main.get("/playground/cats/<variant>.svg")
+def cat_svg(variant):
+    if variant not in CAT_MARKS or variant == "favicon":
+        abort(404)
+    return Response(
+        render_template("_cat.svg", variant=variant, standalone=True),
+        mimetype="image/svg+xml",
+        headers={"Content-Disposition": f'attachment; filename="maowo-{variant}.svg"'},
     )
