@@ -1,301 +1,161 @@
-/* ═══════════════════════════════════════════
-   admin.css — Flask blog admin supplement
-   Depends on book.css being loaded first.
-   ═══════════════════════════════════════════ */
-
-/* ── Flash messages ── */
-.admin-flashes {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 1.5rem;
-}
-.admin-flashes li {
-  padding: 0.625rem 1rem;
-  border-radius: var(--border-radius);
-  margin-bottom: 0.5rem;
-  font-size: var(--font-size-smaller);
-  border-inline-start: 3px solid transparent;
-}
-.admin-flashes .flash-success {
-  background: var(--color-accent-tip-tint);
-  border-color: var(--color-accent-tip);
-  color: var(--color-accent-tip);
-}
-.admin-flashes .flash-error,
-.admin-flashes .flash-danger {
-  background: var(--color-accent-caution-tint);
-  border-color: var(--color-accent-caution);
-  color: var(--color-accent-caution);
-}
-.admin-flashes .flash-warning {
-  background: var(--color-accent-warning-tint);
-  border-color: var(--color-accent-warning);
-  color: var(--color-accent-warning);
-}
-.admin-flashes .flash-info,
-.admin-flashes .flash-message {
-  background: var(--color-accent-note-tint);
-  border-color: var(--color-accent-note);
-  color: var(--color-accent-note);
-}
-
-/* ── Toolbar: search + filter + actions row ── */
-.admin-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-}
-.admin-toolbar .admin-toolbar-end {
-  margin-inline-start: auto;
-  display: flex;
-  gap: 0.5rem;
-}
-
-/* ── Inputs, selects, textareas ── */
-.admin-input,
-.admin-select,
-.admin-textarea {
-  padding: 0.4rem 0.625rem;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--gray-100);
-  color: var(--body-font-color);
-  font-size: var(--font-size-smaller);
-  line-height: 1.4;
-  transition: border-color 0.15s ease;
-}
-.admin-input:focus,
-.admin-select:focus,
-.admin-textarea:focus {
-  outline: none;
-  border-color: var(--color-accent-default);
-}
-.admin-input { min-width: 14rem; }
-.admin-select { cursor: pointer; }
-.admin-textarea {
-  width: 100%;
-  resize: vertical;
-  min-height: 5rem;
-}
-
-/* ── Buttons ── */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  padding: 0.4rem 0.875rem;
-  border-radius: var(--border-radius);
-  border: 1px solid transparent;
-  font-size: var(--font-size-smaller);
-  font-weight: 500;
-  cursor: pointer;
-  text-decoration: none;
-  transition: opacity 0.1s ease, background 0.1s ease;
-  white-space: nowrap;
-}
-.btn:hover { opacity: 0.8; text-decoration: none; }
-.btn:active { opacity: 0.6; }
-
-.btn-primary,
-a.btn-primary {
-  background: var(--color-accent-note);
-  color: #fff !important;
-  border-color: var(--color-accent-note);
-}
-.btn-secondary {
-  background: var(--gray-100);
-  color: var(--body-font-color);
-  border-color: var(--gray-200);
-}
-.btn-danger {
-  background: var(--color-accent-caution-tint);
-  color: var(--color-accent-caution);
-  border-color: var(--color-accent-caution);
-}
-.btn-sm {
-  padding: 0.25rem 0.5rem;
-  font-size: var(--font-size-smallest);
-}
-.btn-icon {
-  padding: 0.3rem 0.4rem;
-  line-height: 0;
-}
-
-/* ── Admin table ── */
-.admin-table {
-  width: 100%;
-  border-spacing: 0;
-  border-collapse: collapse;
-  font-size: var(--font-size-smaller);
-  margin-bottom: 1.5rem;
-}
-.admin-table thead {
-  background: var(--gray-100);
-}
-.admin-table th,
-.admin-table td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--gray-200);
-  text-align: start;
-  vertical-align: middle;
-}
-.admin-table th {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.admin-table tbody tr:hover {
-  background: var(--body-background-tint, rgba(0,0,0,.02));
-}
-.admin-table .col-actions {
-  width: 1%;
-  white-space: nowrap;
-}
-.admin-table .col-status { width: 1%; white-space: nowrap; }
-.admin-table .col-date   { width: 7rem; white-space: nowrap; }
-
-/* Status badge */
-.badge {
-  display: inline-block;
-  padding: 0.1em 0.5em;
-  border-radius: 9999px;
-  font-size: var(--font-size-smallest);
-  font-weight: 500;
-}
-.badge-published { background: var(--color-accent-tip-tint);  color: var(--color-accent-tip); }
-.badge-draft     { background: var(--gray-200);                color: var(--gray-500); }
-.badge-featured  { background: var(--color-accent-note-tint);  color: var(--color-accent-note); }
-
-/* ── Form layout ── */
-.admin-form { max-width: 60rem; }
-
-.form-group {
+/* Shared type, palette, layout width and masthead come from journal.css. */
+.admin {
+  --danger: #a23f39;
+  --rim: color-mix(in srgb, var(--muted) 25%, var(--body-background));
+  --ink-muted: var(--muted);
+  --ink-faint: var(--line);
+  --accent: var(--tech);
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  margin-bottom: 1rem;
+  min-height: 100dvh;
 }
-.form-group label {
-  font-size: var(--font-size-smaller);
-  font-weight: 500;
+[data-theme=dark] .admin {--danger:#ffb4ac}
+.admin a {flex:none}
+.admin .brand span {font-weight:450;font-size:14px;color:var(--muted);border-left:1px solid var(--line);padding-left:12px;margin-left:3px}
+.admin #navigation {gap:clamp(14px,1.9vw,26px);margin-left:14px}
+.admin .bar .view-site, .admin #navigation .exit {margin-left:auto;font-size:14px;white-space:nowrap;color:var(--muted)}
+.admin .bar #navigation .exit {border:0;padding-left:14px}
+.admin .bar .theme-toggle {margin:0}
+.admin-main {flex:1;margin-block:40px 72px}
+.admin-heading,.heading-actions,.admin-toolbar,.article-tabs,.article-pages {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
 }
-.form-group .form-hint {
-  font-size: var(--font-size-smallest);
-  opacity: 0.6;
-}
-.form-group .form-error {
-  font-size: var(--font-size-smallest);
-  color: var(--color-accent-caution);
-}
+.admin-heading {margin:0 0 28px;justify-content:space-between;gap:16px}
+.admin-heading h1 {font-size:2rem;margin:0}
+.admin .crumb {font-size:14px;margin-bottom:14px}
+.admin-main:has(.admin-form) {max-width:700px}
+.admin-main:has(#scoreboard) {max-width:760px}
+.admin #scoreboard .scoreboard {max-width:none}
+.admin .week-count {color:var(--muted)}
+.admin .admin-flashes {list-style:none;padding:0;margin:0 0 22px}
+.admin-flashes li {border-left:3px solid currentColor;background:var(--surface);padding:10px 15px;color:var(--invest);font-size:14px}
+.admin-flashes :is(.flash-error,.flash-danger) {color:var(--danger)}
 
-/* Two-column layout for short fields */
-.form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-.form-row .form-group { flex: 1 1 14rem; }
+/* Dashboard */
+.admin .metrics {margin-bottom:38px}
+.admin .metrics .gateway {display:block;color:var(--accent);padding:21px 24px}
+.metrics a:hover {border-color:currentColor;text-decoration:none}
+.metrics .engraving {stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;width:78px;margin:9px 0 0}
+.metrics span {font-size:15px;font-weight:550}
+.metrics strong {display:block;font-size:2.25rem;line-height:1.25;margin-top:4px;font-weight:620;font-variant-numeric:tabular-nums}
+.overview {display:grid;grid-template-columns:minmax(0,2.25fr) minmax(206px,1fr);gap:7%}
+.overview h2 {margin:0 0 14px}
+.overview .entry {grid-template-columns:94px 68px minmax(0,1fr);align-items:center;gap:12px;min-height:58px}
+.overview .entry-title {font-size:16px}
+.shortcuts {border-bottom:1px solid var(--line)}
+.shortcuts a {display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);min-height:58px;font-size:15px}
+.shortcuts span {font-size:14px;color:var(--muted)}
+.admin .empty {padding:36px 12px;text-align:center;color:var(--muted);font-size:15px}
 
-/* ── Toggle switch (published / featured) ── */
-.toggle-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  user-select: none;
-  font-size: var(--font-size-smaller);
+/* Forms and controls */
+.admin :is(.admin-input,.admin-select,.admin-textarea,.btn) {
+  font:inherit;font-size:14px;line-height:1.5;
+  border:1px solid var(--rim);border-radius:8px;
+  min-height:40px;padding:8px 14px;color:var(--ink);background:var(--body-background);
+  min-width:0;max-width:100%;
 }
-.toggle-switch input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 2.25rem;
-  height: 1.25rem;
-  background: var(--gray-200);
-  border-radius: 9999px;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.2s ease;
-  flex-shrink: 0;
-}
-.toggle-switch input[type="checkbox"]::after {
-  content: '';
-  position: absolute;
-  top: 0.2rem;
-  left: 0.2rem;
-  width: 0.85rem;
-  height: 0.85rem;
-  background: #fff;
-  border-radius: 50%;
-  transition: transform 0.2s ease;
-}
-.toggle-switch input[type="checkbox"]:checked {
-  background: var(--color-accent-default);
-}
-.toggle-switch input[type="checkbox"]:checked::after {
-  transform: translateX(1rem);
-}
+.admin .btn {display:inline-flex;justify-content:center;align-items:center;cursor:pointer;white-space:nowrap;font-weight:550}
+.admin .btn:hover,.admin .theme-toggle:hover,.admin .menu-button:hover {background:var(--surface);border-color:var(--muted);text-decoration:none}
+.admin .btn-primary {color:var(--body-background);background:var(--tech);border-color:var(--tech)}
+.admin .btn-primary:hover {background:color-mix(in srgb,var(--tech) 72%,var(--ink))}
+.admin .btn-sm {font-size:13px;min-height:32px;padding:4px 10px;border-radius:7px}
+.admin .btn-danger {color:var(--danger);background:transparent;border-color:transparent}
+.admin .btn-danger:hover {background:color-mix(in srgb,var(--danger) 8%,transparent);border-color:currentColor}
+.admin .admin-select {cursor:pointer}
+.admin .admin-input::placeholder {color:var(--muted)}
+.admin :is(.admin-input,.admin-select,.admin-textarea):focus {border-color:var(--tech);outline:3px solid color-mix(in srgb,var(--tech) 15%,transparent);outline-offset:0}
+.form-group {margin-bottom:22px}
+.form-group>label {display:block;font-weight:550;font-size:15px;margin-bottom:7px}
+.admin .form-group :is(input:not([type=checkbox]),textarea,select) {width:100%;font-size:16px;padding:10px 13px}
+.admin textarea {display:block;resize:vertical}
+.form-hint,.admin-form p {display:block;color:var(--muted);font-size:14px;margin:8px 0 18px}
+.toggle-switch {display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:15px}
+.toggle-switch input {width:19px;height:19px;accent-color:var(--invest);margin:0}
+.admin-form>.flex:last-child {margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.admin-form .btn {min-width:80px}
+.admin .gap {gap:10px}
+#book-choices:not(:empty) {margin-top:8px;border:1px solid var(--line);border-radius:8px;max-height:45vh;overflow:auto}
+#book-choices .btn {display:flex;gap:12px;justify-content:flex-start;text-align:left;white-space:normal;width:100%;border-radius:0;border:0}
+#book-choices .btn + .btn {border-top:1px solid var(--line)}
+.sign-in .admin-main {display:flex;justify-content:center;flex-direction:column;margin-block:32px 80px;max-width:360px}
+.sign-in .admin-flashes {order:1;margin:16px 0 0}
+.desk-cat {display:block;width:154px;color:var(--tech);margin:auto}
+.login-box h1 {font-size:1.65rem;text-align:center;margin:12px 0 28px}
+.login-box .btn {width:100%;min-height:46px;margin-top:4px;font-size:16px}
 
-/* ── CodeMirror editor container ── */
-.editor-container {
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  overflow: hidden;
-}
-.editor-container .CodeMirror {
-  height: 28rem;
-  font-size: 0.875rem;
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
-}
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.625rem;
-  background: var(--gray-100);
-  border-bottom: 1px solid var(--gray-200);
-  font-size: var(--font-size-smallest);
-}
-.editor-toolbar span { opacity: 0.6; }
+/* Lists */
+.admin-toolbar {margin:20px 0}
+.admin-toolbar-end {margin-left:auto;color:var(--muted);font-size:14px}
+.article-filters .admin-input {width:min(340px,100%);border-radius:22px;background:var(--surface);padding-inline:17px}
+.article-tabs {gap:30px;border-bottom:1px solid var(--line)}
+.article-tabs a {padding:0 2px 10px;font-size:15px;color:var(--muted)}
+.article-tabs [aria-current] {color:var(--ink);box-shadow:0 2px var(--tech);font-weight:650}
+.article-pages {justify-content:center;gap:20px;margin-top:26px;font-size:15px}
+.article-pages strong {color:var(--body-background);background:var(--tech);border-radius:50%;width:30px;line-height:30px;text-align:center}
+.admin-table {width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.admin-table :is(th,td) {padding:15px 13px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
+.admin-table th {font-weight:550;color:var(--muted);font-size:13px;white-space:nowrap;background:var(--surface);padding-block:11px}
+.admin-table th:first-child {border-radius:8px 0 0}
+.admin-table th:last-child {border-radius:0 8px 0 0}
+.admin-table :is(th,td):last-child:not([colspan]) {width:1%;white-space:nowrap;text-align:right}
+.admin-table td:first-child:not([colspan]) {font-size:15px;font-weight:550}
+.admin-table tbody tr:hover {background:color-mix(in srgb,var(--surface) 75%,transparent)}
+.admin-table form {display:inline}
+.admin-table code,.admin-table small {color:var(--muted);font-weight:400;font-size:13px}
+.admin-table small {display:block;margin-top:3px}
+.admin-table .col-date,.admin-table .col-status {white-space:nowrap;width:1%}
+.inventory td:first-child {width:35%}
+.inventory td:nth-child(3) {max-width:190px}
+.badge {display:inline-block;width:max-content;font-size:13px;font-weight:550;line-height:1.6;padding:2px 10px;border-radius:16px;color:var(--badge);background:color-mix(in srgb,var(--badge) 10%,var(--body-background))}
+.badge-published {--badge:var(--invest)}
+.badge-draft {--badge:var(--reading)}
+.badge-featured {--badge:var(--tech)}
 
-/* ── Section divider in form ── */
-.admin-section {
-  margin: 1.5rem 0 0.75rem;
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid var(--gray-200);
-  font-size: var(--font-size-smaller);
-  font-weight: 600;
-  color: var(--color-accent-default);
+@media (max-width:960px) {
+  .admin .bar #navigation {margin:0;padding:18px 5%;gap:18px 26px;border-block:1px solid var(--line)}
+  .admin .bar #navigation .exit {padding:0;margin-left:0}
+  .admin-main {margin-block:30px 55px}
+  .admin .metrics .gateway {padding:16px}
+  .metrics .engraving {width:54px}
+  .overview {gap:5%}
 }
-
-/* ── Responsive: collapse table on narrow screens ── */
-@media (max-width: 48rem) {
-  .admin-table thead { display: none; }
-  .admin-table tbody tr {
-    display: flex;
-    flex-direction: column;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--gray-200);
+@media (max-width:800px) {
+  .admin-table, .admin-table tbody {display:block}
+  .admin-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .admin-table tr {display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px;padding:18px 0;border-top:1px solid var(--line)}
+  .admin-table td, .inventory td:first-child, .inventory td:nth-child(3), .admin-table td.col-status, .admin-table td.col-date, .admin-table td:last-child:not([colspan]) {
+    display:block;width:auto;max-width:100%;padding:0;border:0;white-space:normal;
   }
-  .admin-table td {
-    border-bottom: none;
-    padding: 0.15rem 0;
-  }
-  .admin-table td::before {
-    content: attr(data-label) ': ';
-    font-weight: 600;
-    font-size: var(--font-size-smallest);
-    opacity: 0.6;
-  }
-  .admin-input { min-width: 0; width: 100%; }
-  .admin-toolbar { flex-direction: column; align-items: stretch; }
-  .admin-toolbar .admin-toolbar-end { margin-inline-start: 0; }
+  .admin-table td:first-child, .inventory td:first-child,.admin-table td.empty {flex-basis:100%}
+  .admin-table td:first-child:not([colspan]) {font-size:16px}
+  .admin-table td:not(:first-child,:last-child) {font-size:13px;color:var(--muted)}
+  .admin-table td[data-label]:not(:first-child,[data-label="Slug"],[data-label="状态"],[data-label="日期"])::before {content:attr(data-label) " · "}
+  .admin-table td[data-label="日期"] {flex-basis:100%}
+  .admin-table td:not(:first-child) small {display:inline;margin-left:6px}
+  .admin-table td:last-child:not([colspan]) {margin-left:auto}
+  .admin-table td.empty {padding-block:18px}
+  .admin-table .btn-sm {min-height:38px;padding:6px 12px;font-size:14px}
+  .article-filters .admin-input {flex:1;min-width:180px}
+  .overview {display:block}
+  .overview section + section {margin-top:32px}
 }
-a.btn {
-  flex: none !important;
-  width: auto !important;
-  align-self: flex-start !important;
-}
-a.btn.btn-secondary {
-  color: var(--body-font-color) !important;
+@media (max-width:700px) {
+  .admin-main {margin-block:25px 46px}
+  .admin-heading {margin-bottom:22px;gap:14px}
+  .admin-heading h1 {font-size:1.55rem}
+  .admin .heading-actions .btn {font-size:14px;padding:8px 12px}
+  .admin .metrics {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:28px}
+  .admin .metrics .gateway {padding:13px 10px}
+  .metrics .engraving {display:none}
+  .metrics strong {font-size:1.6rem}
+  .metrics span {font-size:13px}
+  .overview h2 {font-size:1.2rem}
+  .overview .entry {grid-template-columns:auto 1fr;gap:7px 12px;padding:14px 0}
+  .overview .entry-title {grid-row:1}
+  .admin .view-site {font-size:13px}
+  .admin .brand {gap:6px}
+  .admin .brand span {font-size:13px;padding-left:8px}
+  .article-tabs {gap:26px}
+  .article-filters .admin-input {flex-basis:100%;font-size:16px}
+  .article-filters .admin-select {max-width:50%}
 }

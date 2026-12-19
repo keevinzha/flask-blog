@@ -1,81 +1,27 @@
-<!DOCTYPE html>
-<html lang="zh">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>登录 – {{ site_title }}</title>
-  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/book.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
-  <style>
-    html, body {
-      height: 100%;
-      margin: 0;
-    }
-    .login-container {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .login-box {
-      width: 100%;
-      max-width: 360px;
-      padding: 2.5rem;
-      border: 1px solid var(--gray-200);
-      border-radius: var(--border-radius);
-      background: var(--body-background);
-    }
-    .login-title {
-      font-size: 1.25rem;
-      font-weight: 600;
-      margin-bottom: 2rem;
-      text-align: center;
-    }
-    .login-box .form-group {
-      margin-bottom: 1rem;
-    }
-    .login-box .admin-input {
-      width: 100%;
-      box-sizing: border-box;
-    }
-    .login-box .btn {
-      width: 100%;
-      justify-content: center;
-      margin-top: 0.5rem;
-    }
-  </style>
-</head>
-<body>
-  <div class="login-container">
-    <div class="login-box">
-      <div class="login-title">{{ site_title }} 后台</div>
-
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <ul class="admin-flashes">
-          {% for category, message in messages %}
-          <li class="flash-{{ category }}">{{ message }}</li>
-          {% endfor %}
-        </ul>
-        {% endif %}
-      {% endwith %}
-
-      <form method="POST">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="form-group">
-          <label for="username">用户名</label>
-          <input id="username" name="username" type="text"
-                 class="admin-input" placeholder="用户名" required autofocus>
-        </div>
-        <div class="form-group">
-          <label for="password">密码</label>
-          <input id="password" name="password" type="password"
-                 class="admin-input" placeholder="密码" required>
-        </div>
-        <button type="submit" class="btn btn-primary">登录</button>
-      </form>
+{% extends 'admin/admin_base.html' %}
+{% block title %}登录 – {{ site_title }}{% endblock %}
+{% block content %}
+<section class="login-box">
+  <svg class="desk-cat" viewBox="0 0 216 112" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <path d="M15 98h186M39 81h141q-8 8 0 17H39c-11 0-11-17 0-17ZM44 64q6 8 0 17h127c12 0 12-17 0-17Z" fill="var(--surface)"/>
+    <path d="M51 73h92m-95 17h39m58-9v23l7-6 7 6V81" />
+    <path d="M69 64q-8-23 11-36c31-21 82-8 83 26q16 1 17-13c1-7 10-7 10 1q0 22-28 22Z" fill="var(--surface)"/>
+    <path d="M147 39q-17-8-21 7t14 18M145 64q-1-11-15-9M121 22l-4 7m14-4-4 7" />
+    <path d="M52 44l1-24 15 11q10-4 20 0l16-12v26q0 19-26 19T52 44Z" fill="var(--body-background)"/>
+    <path d="M63 44q3 4 7 0m15 0q4 4 7 0M76 51l2 2 2-2M45 48l12 2m-11 5 11-1m53-6-12 2m11 5-11-1M49 64q1-11 14-3m32 0q11-8 14 3M22 33h10l-10 10h10m5-30h13L37 26h13"/>
+  </svg>
+  <h1>登录后台</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group">
+      <label for="username">用户名</label>
+      <input class="admin-input" id="username" name="username" autocomplete="username" required autofocus>
     </div>
-  </div>
-</body>
-</html>
+    <div class="form-group">
+      <label for="password">密码</label>
+      <input class="admin-input" type="password" id="password" name="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary" type="submit">登录</button>
+  </form>
+</section>
+{% endblock %}

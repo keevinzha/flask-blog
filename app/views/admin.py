@@ -8,11 +8,14 @@
 import os
 import json
 from datetime import date
-from flask import Blueprint, render_template, redirect, url_for, request, flash, jsonify
+from flask import abort, Blueprint, render_template, redirect, url_for, request, flash, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from app import db, cache
-from app.models import User, Article, Category, Tag, Series
+from sqlalchemy.orm import defer, selectinload
+from app.models import Draft, Revision, User, Article, Category, Tag, Series
 from app.models.article_activity import ArticleActivity
+from urllib.parse import urlencode
+from urllib.request import urlopen
 from app.models.about import Book, Project
 from app.models.deep_work import DeepWorkSession, build_weeks_json
 from slugify import slugify
@@ -42,155 +45,160 @@ def logout():
     return redirect(url_for('main.index'))
 
 
+def article_inventory():
+    # One row per existing article, plus the owner's drafts awaiting first publication.
+    # Keep a foreign draft's lock on a public article without loading its contents.
+    keys = db.union_all(
+        db.select(Article.id.label("article_id"), Draft.id.label("draft_id"))
+        .outerjoin(Draft, Draft.article_id == Article.id)
+        .where(
+            Article.is_published.is_(True)
+            | Draft.id.is_(None)
+            | (Draft.owner_id == current_user.id)
+        ),
+        db.select(db.null(), Draft.id).where(
+            Draft.article_id.is_(None), Draft.owner_id == current_user.id
+        ),
+    ).subquery()
+    return (
+        db.session.query(
+            Article, Draft, Revision.properties,
+            (keys.c.draft_id.is_not(None) & Draft.id.is_(None)).label("locked"),
+        )
+        .select_from(keys)
+        .outerjoin(Article, Article.id == keys.c.article_id)
+        .outerjoin(Draft, (Draft.id == keys.c.draft_id) & (Draft.owner_id == current_user.id))
+        .outerjoin(
+            Revision,
+            (Revision.draft_id == Draft.id) & (Revision.version == Draft.version),
+        )
+    )
+
+
+def recent_first(query):
+    return query.order_by(
+        db.func.coalesce(Draft.modified, Article.created_at).desc(),
+        Article.id.desc(), Draft.id.desc(),
+    )
+
+
 @admin.route('/')
 @login_required
 def dashboard():
-    article_count = Article.query.count()
-    published_count = Article.query.filter_by(is_published=True).count()
-    category_count = Category.query.count()
-    tag_count = Tag.query.count()
-    today_views = ArticleActivity.today_total()
-    return render_template('admin/dashboard.html',
-                           article_count=article_count,
-                           published_count=published_count,
-                           category_count=category_count,
-                           tag_count=tag_count,
-                           today_views=today_views)
+    article_count, published_count = article_inventory().with_entities(
+        db.func.count(), db.func.count(db.case((Article.is_published.is_(True), 1)))
+    ).one()
+    return render_template(
+        "admin/dashboard.html",
+        article_count=article_count,
+        recent=recent_first(article_inventory().options(defer(Article.content))).limit(6).all(),
+        published_count=published_count,
+        category_count=Category.query.count(),
+        tag_count=Tag.query.count(),
+        today_views=ArticleActivity.today_total(),
+    )
 
 
 @admin.route('/articles')
 @login_required
 def articles():
-    page = request.args.get('page', 1, type=int)
-    search_q = request.args.get('q', '')
-    filter_cat = request.args.get('cat', '')
-
-    query = Article.query
+    search_q = request.args.get("q", "").strip()
+    filter_cat = request.args.get("cat", "")
+    status = request.args.get("status", "")
+    categories = Category.query.order_by(Category.name).all()
+    query = article_inventory().options(defer(Article.content), selectinload(Article.tags))
+    if status == "draft":
+        query = query.filter(Article.is_published.is_not(True))
+    elif status == "published":
+        query = query.filter(Article.is_published.is_(True))
     if search_q:
         query = query.filter(
             Article.title.contains(search_q) | Article.slug.contains(search_q)
+            | Draft.title.contains(search_q)
+            | Revision.properties["slug"].as_string().contains(search_q)
         )
     if filter_cat:
-        query = query.join(Category).filter(Category.name == filter_cat)
+        category_id = next((c.id for c in categories if c.name == filter_cat), -1)
+        query = query.filter(
+            db.case(
+                (Draft.id.is_not(None), Revision.properties["category"].as_integer()),
+                else_=Article.category_id,
+            ) == category_id
+        )
+    pagination = recent_first(query).paginate(page=request.args.get("page", 1, type=int), per_page=20)
+    return render_template(
+        "admin/articles.html",
+        pagination=pagination,
+        categories=categories,
+        category_names={c.id: c.name for c in categories},
+        search_q=search_q,
+        filter_cat=filter_cat,
+        status=status,
+    )
 
-    pagination = query.order_by(Article.created_at.desc()).paginate(page=page, per_page=20)
-    categories = Category.query.all()
 
-    return render_template('admin/articles.html',
-                           articles=pagination.items,
-                           pagination=pagination,
-                           categories=categories,
-                           search_q=search_q,
-                           filter_cat=filter_cat)
+@admin.before_request
+def check_admin():
+    if current_user.is_authenticated and not current_user.is_admin and request.endpoint != 'admin.logout':
+        abort(403)
 
 
-@admin.route('/articles/new', methods=['GET', 'POST'])
+@admin.route('/articles/new')
 @login_required
 def article_new():
-    if request.method == 'POST':
-        return _save_article(None)
-    categories = Category.query.all()
-    tags = Tag.query.all()
-    series_list = Series.query.all()
-    return render_template('admin/article_form.html',
-                           article=None,
-                           categories=categories,
-                           all_tags=tags,
-                           series_list=series_list,
-                           form_errors=None)
+    from app.views.writing import editor
+    return editor()
 
 
-@admin.route('/articles/<int:article_id>/edit', methods=['GET', 'POST'])
+@admin.route('/articles/<int:article_id>/edit')
 @login_required
 def article_edit(article_id):
-    article = Article.query.get_or_404(article_id)
-    if request.method == 'POST':
-        return _save_article(article)
-    categories = Category.query.all()
-    tags = Tag.query.all()
-    series_list = Series.query.all()
-    return render_template('admin/article_form.html',
-                           article=article,
-                           categories=categories,
-                           all_tags=tags,
-                           series_list=series_list,
-                           form_errors=None)
+    from app.views.writing import editor
+    draft=Draft.query.filter_by(article_id=article_id).first()
+    if draft:
+        if draft.owner_id!=current_user.id:
+            abort(403)
+        return redirect(url_for('writing.edit',key=draft.id))
+    return editor(article=db.get_or_404(Article,article_id))
 
 
-@admin.route('/articles/<int:article_id>/delete', methods=['POST'])
+@admin.post("/articles/drafts/<key>/delete")
+@login_required
+def draft_delete(key):
+    draft = Draft.query.filter_by(id=key, owner_id=current_user.id).with_for_update().first_or_404()
+    if draft.article_id is not None and draft.article.is_published:
+        abort(409)
+    if draft.version != request.form.get("version", type=int):
+        abort(409)
+    # A legacy unpublished article may have acquired a revision history.
+    article = draft.article
+    Revision.query.filter_by(draft_id=draft.id).delete(synchronize_session=False)
+    db.session.delete(draft)
+    if article:
+        db.session.delete(article)
+    db.session.commit()
+    flash("草稿已删除", "success")
+    return redirect(url_for("admin.articles"))
+
+
+@admin.post("/articles/<int:article_id>/delete")
 @login_required
 def article_delete(article_id):
-    article = Article.query.get_or_404(article_id)
+    draft = Draft.query.filter_by(article_id=article_id).with_for_update().first()
+    article = db.get_or_404(Article, article_id)
+    if draft:
+        if draft.owner_id != current_user.id:
+            abort(403)
+        if not article.is_published or draft.version != request.form.get("version", type=int):
+            abort(409)
+        draft.article_id = None
+        draft.published_version = None
     db.session.delete(article)
     db.session.commit()
     cache.clear()
-    flash('文章已删除', 'success')
-    return redirect(url_for('admin.articles'))
+    flash("已删除公开版本，保留草稿" if draft else "文章已删除", "success")
+    return redirect(url_for("admin.articles"))
 
-
-@admin.route('/articles/save/<int:article_id>', methods=['POST'])
-@login_required
-def article_save(article_id):
-    article = Article.query.get(article_id) if article_id else None
-    return _save_article(article)
-
-
-def _save_article(article):
-    title = request.form.get('title', '').strip()
-    slug = slugify(request.form.get('slug', '').strip() or title)
-    summary = request.form.get('summary', '').strip()
-    content = request.form.get('body', '').strip()
-    action = request.form.get('action', 'publish')
-    is_published = action == 'publish'
-    is_recommended = bool(request.form.get('featured'))
-    series_id = request.form.get('series') or None
-    theme = request.form.get('theme', '').strip() or None
-
-    # 处理分类
-    cat_name = request.form.get('category', '').strip()
-    category = Category.query.filter_by(name=cat_name).first() if cat_name else None
-
-    # 处理标签
-    tag_names = [t.strip() for t in request.form.get('tags', '').split(',') if t.strip()]
-    tags = []
-    for name in tag_names:
-        tag = Tag.query.filter_by(name=name).first()
-        if not tag:
-            tag = Tag(name=name, slug=slugify(name))
-            db.session.add(tag)
-        tags.append(tag)
-
-    if article is None:
-        article = Article(
-            title=title,
-            slug=slug,
-            summary=summary,
-            content=content,
-            is_published=is_published,
-            is_recommended=is_recommended,
-            category_id=category.id if category else None,
-            series_id=series_id,
-            theme=theme,
-        )
-        db.session.add(article)
-    else:
-        article.title = title
-        article.slug = slug
-        article.summary = summary
-        article.content = content
-        article.is_published = is_published
-        article.is_recommended = is_recommended
-        article.category_id = category.id if category else None
-        article.series_id = series_id
-        article.theme = theme
-
-    article.tags = tags
-    db.session.flush()  # 确保 article.id 已生成（新文章）
-    ArticleActivity.record_edit(article.id)
-    db.session.commit()
-    cache.clear()
-    flash('文章已保存', 'success')
-    return redirect(url_for('admin.articles'))
 
 @admin.route('/categories')
 @login_required
@@ -366,6 +374,24 @@ def books():
     books = Book.query.order_by(Book.created_at.desc()).all()
     return render_template('admin/books.html', books=books)
 
+@admin.get('/books/search')
+@login_required
+def book_search():
+    key=os.environ.get('GOOGLE_BOOKS_API_KEY')
+    query=request.args.get('q','').strip()[:160]
+    if not key or not query:
+        return jsonify(items=[])
+    params=urlencode(dict(q=query,key=key,maxResults=8))
+    try:
+        with urlopen('https://www.googleapis.com/books/v1/volumes?'+params,timeout=6) as response:
+            items=json.load(response).get('items',[])
+    except (OSError,ValueError):
+        return jsonify(items=[]),502
+    fields=('title','authors','imageLinks','infoLink')
+    return jsonify(items=[{'volumeInfo':{k:v for k,v in item.get('volumeInfo',{}).items()
+                                         if k in fields}} for item in items])
+
+
 @admin.route('/books/new', methods=['GET', 'POST'])
 @login_required
 def book_new():
@@ -376,19 +402,12 @@ def book_new():
             cover=request.form.get('cover', '').strip() or None,
             url=request.form.get('url', '').strip() or None,
             is_reading=bool(request.form.get('is_reading')),
-            note_series_id=request.form.get('note_series_id') or None,
-            note_article_id=request.form.get('note_article_id') or None,
         )
         db.session.add(book)
         db.session.commit()
         flash('书籍已添加', 'success')
         return redirect(url_for('admin.books'))
-    series_list = Series.query.order_by(Series.title).all()
-    articles = Article.query.filter_by(is_published=True).order_by(Article.created_at.desc()).all()
-    return render_template('admin/book_form.html', book=None,
-                           google_books_key=os.getenv('GOOGLE_BOOKS_API_KEY'),
-                           series_list=series_list,
-                           articles=articles)
+    return render_template('admin/book_form.html', book=None)
 
 @admin.route('/books/<int:book_id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -400,17 +419,10 @@ def book_edit(book_id):
         book.cover = request.form.get('cover', '').strip() or None
         book.url = request.form.get('url', '').strip() or None
         book.is_reading = bool(request.form.get('is_reading'))
-        book.note_series_id = request.form.get('note_series_id') or None
-        book.note_article_id = request.form.get('note_article_id') or None
         db.session.commit()
         flash('书籍已更新', 'success')
         return redirect(url_for('admin.books'))
-    series_list = Series.query.order_by(Series.title).all()
-    articles = Article.query.filter_by(is_published=True).order_by(Article.created_at.desc()).all()
-    return render_template('admin/book_form.html', book=book,
-                           google_books_key=os.getenv('GOOGLE_BOOKS_API_KEY'),
-                           series_list=series_list,
-                           articles=articles)
+    return render_template('admin/book_form.html', book=book)
 
 @admin.route('/books/<int:book_id>/delete', methods=['POST'])
 @login_required
@@ -508,7 +520,7 @@ def deep_work_api():
 
         week_sessions_in_db = (
             DeepWorkSession.query
-            .filter(db.func.year(DeepWorkSession.session_date) == today.year)
+            .filter(db.extract("year", DeepWorkSession.session_date) == today.year)
             .order_by(DeepWorkSession.session_date, DeepWorkSession.id)
             .all()
         )

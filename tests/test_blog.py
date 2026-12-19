@@ -1,0 +1,483 @@
+"""All writing and destructive tests run in a fresh SQLite database."""
+
+import io
+import re
+import uuid
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app import create_app, db
+from app.models import Article, Book, Category, Draft, Revision, User
+from app.views.writing import DEFAULT
+from app.utils.markdown import render_markdown
+from config import ProductionConfig
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        ProductionConfig,
+        "SQLALCHEMY_DATABASE_URI",
+        "sqlite:///" + str(tmp_path / "test.db"),
+    )
+    monkeypatch.setattr(ProductionConfig, "CACHE_TYPE", "SimpleCache")
+    monkeypatch.setattr(ProductionConfig, "SECRET_KEY", "isolated-test")
+    app = create_app("production")
+    app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+    with app.app_context():
+        db.create_all()
+        db.session.add_all(
+            [
+                User(
+                    id=n,
+                    username=str(n),
+                    email=f"{n}@example.invalid",
+                    password_hash="unused",
+                    is_admin=True,
+                )
+                for n in (1, 2)
+            ]
+        )
+        db.session.add(Book(title="无封面", is_reading=True))
+        db.session.commit()
+    return app
+
+
+def browser(app, n=1):
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["_user_id"] = str(n)
+        s["_fresh"] = True
+    return c
+
+
+BASE = "/admin/write/"
+SAMPLE = Path(__file__).with_name("roundtrip.md").read_bytes().replace(b"\n", b"\r\n")
+
+
+def create(c):
+    file = c.post(BASE + "inspect", data={"file": (io.BytesIO(SAMPLE), "测试.md")})
+    assert file.status_code == 200
+    assert file.json["props"]["title"] == "信息熵与 KL 散度"
+    data = {
+        "source": file.json["source"],
+        "id": str(uuid.uuid4()),
+        "props": DEFAULT
+        | file.json["props"]
+        | dict(books=[1], section="tech", slug="Keep-"),
+    }
+    first = c.post(BASE, json=data)
+    assert first.status_code == 201
+    assert c.post(BASE, json=data).json == first.json
+    return BASE + data["id"], first.json
+
+
+def test_https_editor_referrer_and_csrf(app):
+    client = browser(app)
+    url, doc = create(client)
+    app.config.update(WTF_CSRF_ENABLED=True, SESSION_COOKIE_SECURE=True)
+    origin = "https://localhost"
+    for path in ("/admin/articles/new", url):
+        page = client.get(path, base_url=origin)
+        assert page.status_code == 200
+        assert page.headers["Referrer-Policy"] == "same-origin"
+        assert page.cache_control.private and page.cache_control.no_store
+        assert page.headers["X-Robots-Tag"] == "noindex"
+
+    token = re.search(r'name="csrf-token" content="([^"]+)"', page.text)[1]
+    doc["source"] += "续写"
+
+    def save(headers):
+        return client.post(url + "/save", base_url=origin, json=doc, headers=headers)
+
+    csrf = {"X-CSRFToken": token}
+    referrer = {"Referer": origin + url}
+    assert save(csrf).status_code == 400
+    assert save(csrf | {"Referer": "https://other.invalid/"}).status_code == 400
+    assert save(referrer).status_code == 400
+    saved = save(csrf | referrer)
+    assert saved.status_code == 200
+    assert saved.json["source"] == doc["source"]
+    assert saved.json["version"] == doc["version"] + 1
+
+
+def test_article_inventory_and_publication(app):
+    owner, other = browser(app), browser(app, 2)
+    url, doc = create(owner)
+    listing = "/admin/articles"
+    drafts = listing + "?status=draft"
+    published = listing + "?status=published"
+    with app.app_context():
+        db.session.add(Category(id=1, name="笔记", slug="notes"))
+        db.session.commit()
+    doc["props"].update(category=1, tags="数学")
+    doc = owner.post(url + "/save", json=doc).json
+    page = owner.get(drafts).text
+    assert "共 1 篇" in page and url in page and "数学" in page
+    assert "继续写作" not in owner.get("/admin/").text
+    assert "共 0 篇" in owner.get(published).text
+    assert "共 0 篇" in other.get(listing).text
+    assert "共 1 篇" in owner.get(drafts + "&cat=笔记&q=Keep-").text
+    assert "共 0 篇" in owner.get(drafts + "&cat=不存在").text
+    doc = owner.post(url + "/publish", json=doc).json
+    assert "共 0 篇" in owner.get(drafts).text
+    assert "有未发布修改" not in owner.get(published).text
+    doc["props"]["title"] = "暂时保密"
+    doc = owner.post(url + "/save", json=doc).json
+    page = owner.get(listing + "?q=暂时保密").text
+    assert "共 1 篇" in page and "有未发布修改" in page
+    assert "共 1 篇" in owner.get(listing).text
+    assert "共 0 篇" in owner.get(drafts).text
+    assert "共 0 篇" in other.get(listing + "?q=暂时保密").text
+    public_row = other.get(published).text
+    assert (
+        "共 1 篇" in public_row
+        and url not in public_row
+        and "暂时保密" not in public_row
+    )
+    deletion = f"{listing}/drafts/{doc['id']}/delete"
+    assert owner.post(deletion, data={"version": doc["version"]}).status_code == 409
+    assert owner.get("/blog/Keep-").status_code == 200
+    remove_public = f"{listing}/{doc['article']}/delete"
+    assert (
+        owner.post(remove_public, data={"version": doc["version"] - 1}).status_code
+        == 409
+    )
+    assert (
+        owner.post(remove_public, data={"version": doc["version"]}).status_code == 302
+    )
+    assert "共 1 篇" in owner.get(drafts).text
+    assert "共 0 篇" in owner.get(published).text
+    assert owner.get(url + "/state").json["source"] == doc["source"]
+
+
+def test_inventory_legacy_paging_and_deletion(app):
+    owner, other = browser(app), browser(app, 2)
+    with app.app_context():
+        db.session.add_all(
+            Article(
+                title=f"旧稿{n}", slug=f"old-{n}", content="正文", is_published=False
+            )
+            for n in range(20)
+        )
+        db.session.commit()
+        pk = Article.query.first().id
+    url, doc = create(owner)
+    drafts = "/admin/articles?status=draft"
+    first = owner.get(drafts).text
+    assert "共 21 篇" in first and "下一页" in first
+    assert "上一页" in owner.get(drafts + "&page=2").text
+    doc["props"]["title"] = ""
+    saved = owner.post(url + "/save", json=doc).json
+    assert "无标题草稿" in owner.get(drafts).text
+    deletion = f"/admin/articles/drafts/{doc['id']}/delete"
+    assert other.post(deletion, data={"version": saved["version"]}).status_code == 404
+    assert owner.post(deletion, data={"version": doc["version"]}).status_code == 409
+    assert owner.post(deletion, data={"version": saved["version"]}).status_code == 302
+    assert owner.get(url).status_code == 404
+    key = str(uuid.uuid4())
+    revised = owner.post(BASE, json=doc | {"id": key, "article": pk}).json
+    assert "共 20 篇" in owner.get(drafts).text
+    assert "共 19 篇" in other.get(drafts).text
+    result = owner.post(
+        f"/admin/articles/drafts/{key}/delete", data={"version": revised["version"]}
+    )
+    assert result.status_code == 302
+    with app.app_context():
+        assert Article.query.count() == 19 and not Revision.query.count()
+
+
+def test_roundtrip_and_versions(app):
+    a, b, c = browser(app), browser(app), browser(app)
+    url, doc = create(a)
+    assert a.get(url + "/export").data == SAMPLE
+    assert b.get(url + "/state").json == doc
+    doc["source"] += "\r\n手机续写  \r\n"
+    saved = b.post(url + "/save", json=doc)
+    assert saved.status_code == 200
+    assert c.get(url + "/state").json == saved.json
+    assert c.get(url + "/export").data == doc["source"].encode()
+    doc["source"] = "过期文件"
+    conflict = a.post(url + "/save", json=doc)
+    assert conflict.status_code == 409 and conflict.json["remote"] == saved.json
+    assert c.post(url + "/publish", json={"version": 1}).status_code == 409
+    assert c.get(url + "/export").data != doc["source"].encode()
+    with app.app_context():
+        assert (
+            Draft.query.count() == 1
+            and Revision.query.count() == 2
+            and Article.query.count() == 0
+        )
+
+
+def test_publication_and_restoration(app):
+    admin = browser(app)
+    guest = app.test_client()
+    url, doc = create(admin)
+    assert guest.get("/blog/Keep-").status_code == 404
+    assert b"Keep-" not in guest.get("/sitemap.xml").data
+    published = admin.post(
+        url + "/publish", json={"version": 1, "source": "wrong"}
+    ).json
+    assert published["url"] == "/blog/Keep-"
+    assert "信息熵与 KL 散度" in guest.get("/books/1").text
+    published["props"].update(
+        section="reading", slug="private-slug", title="秘密草稿", tags="秘密标签"
+    )
+    published["source"] = "秘密内容"
+    next_doc = admin.post(url + "/save", json=published).json
+    assert admin.get(url + "/export?public=1").data == SAMPLE
+    for path in [
+        "/",
+        "/tech",
+        "/reading",
+        "/invest",
+        "/about",
+        "/blog/Keep-",
+        "/archive",
+        "/search-data.json",
+        "/books/1",
+        "/blog/",
+        "/sitemap.xml",
+    ]:
+        r = guest.get(path)
+        assert r.status_code == 200
+        assert "秘密" not in r.text and "private-slug" not in r.text
+    assert guest.get("/blog/private-slug").status_code == 404
+    pub = admin.post(url + "/publish", json=next_doc)
+    assert pub.json["url"] == "/blog/Keep-"
+    assert "秘密内容" in guest.get("/blog/Keep-").text
+    assert (
+        "秘密草稿" in guest.get("/reading").text
+        and "秘密草稿" not in guest.get("/tech").text
+    )
+    restored = admin.post(
+        url + "/restore", json={"version": pub.json["version"], "target": 1}
+    )
+    assert restored.json["source"].encode() == SAMPLE
+    assert "秘密内容" in guest.get("/blog/Keep-").text
+    with app.app_context():
+        assert Article.query.count() == 1
+        book = db.session.get(Book, 1)
+        book.is_reading = False
+        db.session.commit()
+    assert "无封面" not in guest.get("/").text
+    assert "无封面" in guest.get("/books").text
+    assert "秘密草稿" in guest.get("/books/1").text
+
+
+def test_protection(app, monkeypatch):
+    c = browser(app)
+    url, doc = create(c)
+    guest = app.test_client()
+    for client in (browser(app, 2), guest):
+        for suffix in ("", "/export", "/history", "/state", "/history/1"):
+            assert client.get(url + suffix).status_code in (401, 404)
+        for path in ("/save", "/publish", "/restore"):
+            assert client.post(url + path, json=doc).status_code in (401, 404)
+    for path in ("preview", "upload", "inspect", ""):
+        assert guest.post(BASE + path, json=doc).status_code == 401
+    fake = c.post(BASE + "upload", data={"image": (io.BytesIO(b"<html>"), "bad.png")})
+    assert fake.status_code == 400
+    calls = []
+
+    def put(data, suffix):
+        calls.append(suffix)
+        if len(calls) == 1:
+            raise OSError()
+        return "https://example.invalid/test.png"
+
+    monkeypatch.setattr("app.views.uploads.put_image", put)
+    for code in (503, 200):
+        buf = io.BytesIO()
+        Image.new("RGB", (5, 5)).save(buf, "PNG")
+        buf.seek(0)
+        assert (
+            c.post(BASE + "upload", data={"image": (buf, "x.png")}).status_code == code
+        )
+    assert calls == ["png", "png"]
+    doc.update(
+        source='<script>danger()</script>\n\n<img src="javascript:bad" onerror="bad()"><a href="javascript:bad">bad</a>'
+    )
+    text = c.post(BASE + "preview", json=doc).json["html"]
+    for unsafe in ("<script", "javascript:", "onerror"):
+        assert unsafe not in text
+
+
+def test_preview(app):
+    c = browser(app)
+    url, doc = create(c)
+    content = c.post(BASE + "preview", json=doc).json["html"]
+    assert content == render_markdown(doc["source"], doc["props"]["title"])[0]
+    for marker in (
+        "arithmatex",
+        "footnote",
+        "<table",
+        "checkbox",
+        "curve%20A.png?v=2&amp;size=large",
+        "$10",
+        "highlight",
+    ):
+        assert marker in content
+    assert "custom_note" not in content and "信息熵与 KL 散度" not in content
+    edge = "价格 $10 和 $20  \n下一行\n\n![图][id]\n\n[id]: https://example.org/a%20B?A=1&b=2#c\n\n$$\n\\begin{matrix}1&2\\\\3&4\\end{matrix}\n$$\n\n$\\notARealCommand$"
+    body = render_markdown(edge)[0]
+    assert (
+        "价格 $10 和 $20" in body and "<br>" in body and "a%20B?A=1&amp;b=2#c" in body
+    )
+    assert "matrix" in body and "notARealCommand" in body
+    assert c.get(url + "/export").data == SAMPLE
+
+
+def test_empty_and_validation(app):
+    c = browser(app)
+    for path in (
+        "/",
+        "/invest",
+        "/reading",
+        "/tech",
+        "/archive",
+        "/books",
+        "/playground",
+        "/deep-work",
+    ):
+        assert c.get(path).status_code == 200
+    assert "清除筛选" in c.get("/tech?topic=unknown").text
+    assert "还没有写过" in c.get("/books/1").text
+    url, doc = create(c)
+    doc["props"]["section"] = ""
+    saved = c.post(url + "/save", json=doc).json
+    assert c.post(url + "/publish", json=saved).status_code == 400
+    assert c.get(url + "/state").json == saved
+    assert app.test_client().get("/blog/Keep-").status_code == 404
+
+
+def test_edit_existing_article_keeps_path_and_old_snapshot(app):
+    with app.app_context():
+        article = Article(
+            title="初版",
+            slug="Keep-Case-",
+            content="旧正文",
+            section="tech",
+            is_published=True,
+        )
+        db.session.add(article)
+        db.session.commit()
+        pk = article.id
+        stamp = article.created_at
+    admin = browser(app)
+    assert admin.get("/admin/articles/%s/edit" % pk).status_code == 200
+    draft = dict(
+        id=str(uuid.uuid4()),
+        article=pk,
+        source="新正文",
+        props=DEFAULT
+        | dict(title="新版", section="reading", slug="changed", books=[1]),
+    )
+    result = admin.post(BASE, json=draft)
+    assert result.status_code == 201 and result.json["props"]["slug"] == "Keep-Case-"
+    url = BASE + draft["id"]
+    assert admin.get(url + "/history/1").json["source"] == "旧正文"
+    assert admin.get(url + "/export?public=1").data.decode() == "旧正文"
+    assert browser(app, 2).get("/admin/articles/%s/edit" % pk).status_code == 403
+    assert admin.post(BASE, json=draft | dict(id=str(uuid.uuid4()))).status_code == 409
+    assert admin.post(url + "/publish", json=result.json).status_code == 200
+    with app.app_context():
+        a = db.session.get(Article, pk)
+        assert (a.created_at, a.content, a.slug, a.section) == (
+            stamp,
+            "新正文",
+            "Keep-Case-",
+            "reading",
+        )
+        assert Article.query.count() == 1 and Draft.query.count() == 1
+    assert admin.get("/blog/Keep-Case-").status_code == 200
+    assert admin.get("/blog/changed").status_code == 404
+
+
+def test_reopen_storage(app):
+    c = browser(app)
+    url, doc = create(c)
+    # A second application and connection pool read only the durable copy.
+    new = create_app("production")
+    new.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+    assert browser(new).get(url + "/state").json == doc
+    assert (
+        c.post(url + "/save", json=doc, headers={"X-Editor-Owner": "2"}).status_code
+        == 403
+    )
+
+
+def test_rendering_edges():
+    value = render_markdown(
+        "价格 $100，$200，$p_i=q_i$。\n\n> 证明\n> $$\n> f(x)=x\n> $$\n> 结束"
+    )[0]
+    assert "价格 $100，$200" in value and value.count("arithmatex") == 2
+    assert "$$" not in value
+
+
+def test_cos_process_environment(app, monkeypatch):
+    from unittest.mock import patch
+    from app.views.uploads import put_image
+
+    assert "COS_SECRET_ID" not in app.config and "COS_SECRET_KEY" not in app.config
+    app.config.update(
+        COS_BUCKET="sample-123",
+        COS_REGION="ap-nanjing",
+        COS_DOMAIN="https://img.keevinzha.com/",
+        COS_PREFIX="images/",
+    )
+    monkeypatch.delenv("COS_SECRET_ID", raising=False)
+    monkeypatch.delenv("COS_SECRET_KEY", raising=False)
+    with (
+        app.app_context(),
+        patch("qcloud_cos.CosConfig") as config,
+        patch("qcloud_cos.CosS3Client") as client,
+    ):
+        with pytest.raises(RuntimeError, match="COS 未配置"):
+            put_image(b"stub", "png")
+        client.assert_not_called()
+        monkeypatch.setenv("COS_SECRET_ID", "fixture-id")
+        monkeypatch.setenv("COS_SECRET_KEY", "fixture-value")
+        url = put_image(b"stub", "png")
+        config.assert_called_once_with(
+            Region="ap-nanjing",
+            SecretId="fixture-id",
+            SecretKey="fixture-value",
+            Scheme="https",
+        )
+        upload = client.return_value.put_object
+        key = upload.call_args.kwargs["Key"]
+        assert re.fullmatch(r"images/[0-9a-f]{40}\.png", key)
+        assert url == "https://img.keevinzha.com/" + key
+        upload.assert_called_once_with(
+            Bucket="sample-123", Key=key, Body=b"stub", ContentType="image/png"
+        )
+        app.config["COS_PREFIX"] = "../"
+        with pytest.raises(RuntimeError, match="COS 目录无效"):
+            put_image(b"stub", "png")
+        assert upload.call_count == 1
+
+
+def test_head_does_not_record_reader(app):
+    with app.app_context():
+        db.session.add(
+            Article(
+                title="Check",
+                content="正文",
+                slug="probe",
+                section="tech",
+                is_published=True,
+                view_count=10,
+            )
+        )
+        db.session.commit()
+    client = app.test_client()
+    assert client.head("/blog/probe").status_code == 200
+    with app.app_context():
+        assert Article.query.one().view_count == 10
+    assert client.get("/blog/probe").status_code == 200
+    with app.app_context():
+        assert Article.query.one().view_count == 11

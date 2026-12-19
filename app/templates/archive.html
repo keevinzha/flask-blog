@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% from 'components.html' import rows %}
+{% block title %}全站归档 · 猫窝{% endblock %}
+{% block content %}
+<header class="intro"><h1>归档</h1><a href="/blog/">按列表查看 →</a></header>
+<nav class="pills" aria-label="归档范围"><a href="/archive" {{ 'aria-current=true' if not request.args.section }}>全部</a>
+{% for k,v in sections.items() %}<a href="/archive?section={{ k }}" {{ 'aria-current=true' if request.args.section==k }}>{{ v[0] }}</a>{% endfor %}</nav>
+{% for month,posts in months.items() %}<h2>{{ month }}</h2>{{ rows(posts,sections) }}
+{% else %}<a href="/archive">清除筛选</a>{% endfor %}
+{% endblock %}

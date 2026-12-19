@@ -17,184 +17,40 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
   {% block extra_css %}{% endblock %}
 
-  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261219b') }}"></script>
   <script defer src="{{ url_for('static', filename='js/fuse.min.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/search.js') }}"></script>
 
-  <style>
-  .book-page {
-      display: flex !important;
-      flex-direction: column !important;
-      min-height: 100vh !important;
-  }
-  .book-toc {
-      font-size: 0.875rem;
-  }
-  .book-toc-content {
-      padding: 1rem;
-      line-height: 1.8;
-      scrollbar-width: none; /* Firefox */
-  }
-  .book-toc-content::-webkit-scrollbar {
-      display: none; /* Chrome / Safari */
-  }
-  .book-toc nav ol,
-  .book-toc nav ul {
-      padding-left: 1rem;
-  }
-  .book-toc .toc ul {
-      padding-left: 0.65rem;
-  }
-
-  </style>
+  <link rel="stylesheet" href="/static/css/journal.css">
+  {% if post %}<link rel="canonical" href="https://keevinzha.com{{ url_for('blog.article_detail',slug=post.slug) }}">
+  {% include '_math.html' %}{% endif %}
 </head>
-<body>
-  <input type="checkbox" class="hidden toggle" id="menu-control" />
-  <input type="checkbox" class="hidden toggle" id="toc-control" />
-
-  <main class="container flex">
-
-    <aside class="book-menu">
-      <div class="book-menu-content">
-        <nav>
-          <h2 class="book-brand">
-            <a class="flex align-center" href="{{ url_for('main.index') }}">
-              {% if site_logo %}
-              <img src="{{ url_for('static', filename=site_logo) }}" alt="logo" />
-              {% endif %}
-              <span>{{ site_title }}</span>
-            </a>
-          </h2>
-
-          <div class="book-search hidden">
-            <input id="book-search-input" type="text"
-              placeholder="搜索"
-              aria-label="搜索"
-              maxlength="64"
-              data-hotkeys="s/"
-              data-search-url="{{ url_for('main.search_data') }}" />
-            <div class="book-search-spinner hidden"></div>
-            <ul id="book-search-results"></ul>
-          </div>
-          <script>document.querySelector(".book-search").classList.remove("hidden")</script>
-
-          {% block nav_menu %}
-          <ul>
-            {% for item in (nav_items or []) %}
-              {% if item.children %}
-              <li class="book-section-flat">
-                {% if item.url %}
-                <a href="{{ item.url }}"
-                  {% if request.path == item.url %}class="active"{% endif %}>
-                  {{ item.title }}
-                </a>
-                {% else %}
-                <span>{{ item.title }}</span>
-                {% endif %}
-                <ul>
-                  {% for child in item.children %}
-                  <li>
-                    <a href="{{ child.url }}"
-                      {% if request.path == child.url %}class="active"{% endif %}>
-                      {{ child.title }}
-                    </a>
-                  </li>
-                  {% endfor %}
-                </ul>
-              </li>
-              {% else %}
-              <li>
-                <a href="{{ item.url }}"
-                  {% if request.path == item.url %}class="active"{% endif %}>
-                  {{ item.title }}
-                </a>
-              </li>
-              {% endif %}
-            {% endfor %}
-          </ul>
-          {% endblock %}
-        </nav>
-      </div>
-    </aside>
-
-    <div class="book-page">
-      <header class="book-header hidden">
-        <div class="flex align-center justify-between">
-          <label for="menu-control">
-            <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-              fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="3" y1="12" x2="21" y2="12"/>
-              <line x1="3" y1="6"  x2="21" y2="6"/>
-              <line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          </label>
-
-          <h3>{% block header_title %}{% endblock %}</h3>
-
-          <label for="toc-control">
-            {% block show_toc_icon %}
-            <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-              fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="3" y1="6"  x2="21" y2="6"/>
-              <line x1="3" y1="12" x2="15" y2="12"/>
-              <line x1="3" y1="18" x2="18" y2="18"/>
-            </svg>
-            {% endblock %}
-          </label>
+{% from 'components.html' import cat_mark, theme_toggle %}
+<body class="journal" data-section="{{ active or '' }}">
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="/">{{ cat_mark() }}猫窝</a>
+      <span class="current">{{ dict(nav_items).get(active,'') }}</span>
+      <button class="menu-button" aria-controls="navigation" aria-expanded="false" aria-label="菜单">☰</button>
+      <nav id="navigation" aria-label="主导航">
+        {% for key,label in nav_items %}<a href="/{{ key }}" {% if active==key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        <div class="finder">
+          <input id="book-search-input" type="search" placeholder="搜索文章" aria-label="搜索文章" maxlength="64" data-hotkeys="s/" data-search-url="/search-data.json">
+          <ul id="book-search-results"></ul>
         </div>
+      </nav>
+        {{ theme_toggle() }}
 
-        <aside class="hidden">
-          {{ self.toc() }}
-        </aside>
-      </header>
 
-      <div style="flex:1">{% block content %}{% endblock %}</div>
-
-      <footer class="book-footer" style="margin-bottom:2rem">
-        {% block footer %}{% endblock %}
-
-        <div style="text-align:center;margin-top:1rem">
-          {% if copyright %}
-          <div style="font-size:var(--font-size-smaller);opacity:.6">{{ copyright }}</div>
-          {% endif %}
-          {% if icp %}
-          <div style="font-size:var(--font-size-smaller);opacity:.6">
-            <a href="https://beian.miit.gov.cn/" target="_blank">{{ icp }}</a>
-          </div>
-          {% endif %}
-        </div>
-      </footer>
-
-      <label for="menu-control" class="hidden book-menu-overlay"></label>
     </div>
-
-    <aside class="book-toc">
-      <div class="book-toc-content">
-        {% block toc %}{% endblock %}
-      </div>
-    </aside>
-
+  </header>
+  <main class="wrap layout">
+    <div class="primary">{% block content %}{% endblock %}{% block footer %}{% endblock %}</div>
+    {% set sidebar %}{% block toc %}{% endblock %}{% endset %}
+    {% if sidebar|trim %}<aside class="side">{{ sidebar }}</aside>{% endif %}
   </main>
-
-  <button class="theme-toggle" onclick="toggleTheme()" aria-label="切换主题">
-    <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
-         fill="none" stroke="currentColor" stroke-width="2">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-    </svg>
-    <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
-         fill="none" stroke="currentColor" stroke-width="2">
-      <circle cx="12" cy="12" r="5"/>
-      <line x1="12" y1="1" x2="12" y2="3"/>
-      <line x1="12" y1="21" x2="12" y2="23"/>
-      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-      <line x1="1" y1="12" x2="3" y2="12"/>
-      <line x1="21" y1="12" x2="23" y2="12"/>
-      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-    </svg>
-  </button>
-
+  <footer class="wrap colophon"><span>{{ copyright }}</span><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{ icp }}</a></footer>
+  <script src="/static/js/navigation.js?v=2"></script>
   <div id="cookie-banner">
     <span>🍪 这个网站使用 Cookie 来改善您的体验</span>
     <button onclick="acceptCookie()" class="btn btn-primary btn-sm">接受</button>
@@ -212,14 +68,5 @@
   <script src="{{ url_for('static', filename='js/cookie.js') }}"></script>
   {% block extra_js %}{% endblock %}
 
-  <script>
-    MathJax = {
-      tex: {
-        inlineMath: [['$', '$']],
-        displayMath: [['$$', '$$']]
-      }
-    };
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 </body>
 </html>

@@ -1,0 +1,67 @@
+{% macro rows(posts,sections) %}
+<div class="entries">
+{% for a in posts %}
+  <div class="entry" data-id="{{ a.id }}">
+    <time>{{ a.created_at.strftime('%Y-%m-%d') }}</time>
+    {% if a.section in sections %}<a class="label {{ a.section }}" href="/{{ a.section }}">{{ sections[a.section][0] }}</a>{% else %}<span>待分类</span>{% endif %}
+    <a class="entry-title" href="{{ url_for('blog.article_detail',slug=a.slug) }}">{{ a.title }}</a>
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+{% macro shelf(books,status,compact=false) %}
+<div class="covers {{ 'compact' if compact }}">
+{% for b in books %}
+  <div>
+    <a class="cover-link" href="{{ url_for('main.book',book_id=b.id,status=status) }}">
+      {% if b.cover %}<img loading="lazy" src="{{ b.cover }}" alt="{{ b.title }}封面">{% endif %}
+      <span class="paper" {% if b.cover %}hidden{% endif %}>{{ b.title }}</span>
+      <strong>{{ b.title }}</strong>
+    </a>
+    {% if b.author %}<small>{{ b.author }}</small>{% endif %}
+    {% if b.url and not compact %}<a class="external" href="{{ b.url }}" rel="noopener" target="_blank">图书信息 ↗</a>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+{% macro projects_list(projects) %}
+{% if projects %}<h2>正在做</h2>
+{% for p in projects %}<p>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.title }} ↗</a>{% else %}{{ p.title }}{% endif %} {{ p.description or '' }}</p>{% endfor %}{% endif %}
+{% endmacro %}
+{% macro icon(k) %}
+<svg class="engraving" viewBox="0 0 90 64" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if k=='tech' %}
+<path d="M6 35h77m-42 22V5m-3 4 3-4 3 4m34 23 5 3-5 3M9 48C30 48 27 15 48 15s14 35 34 35" />
+<path stroke-dasharray="2 4" d="M21 35v-9l37 9V19m-47 5 65 19"/>
+<circle cx="48" cy="15" r="3" fill="currentColor"/>
+{% elif k=='invest' %}
+<path d="M9 54h72M19 32v5m0 11v3m-4-14h8v11h-8zM35 20v7m0 12v5m-4-17h8v12h-8zM51 24v7m0 9v7m-4-16h8v9h-8zM67 6v8m0 14v8m-4-22h8v14h-8z"/>
+<path d="M9 29 32 13l18 5L61 8" stroke-dasharray="3 4"/>
+{% else %}
+<path d="M45 53Q31 43 10 48V13q17-4 35 6 18-10 35-6v35q-21-5-35 5V19M6 18v35q23-4 39 3 16-7 39-3V18M18 21q8-2 19 3m-19 4q8-2 19 3m-19 4q8-2 14 1m22-11 10-3m-10 10 17-4m-17 11 17-4M66 13v11l4-3 4 2V13"/>
+{% endif %}
+</svg>
+{% endmacro %}
+
+{% macro cat_mark() %}<svg viewBox="0 0 40 36" width="34" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 16 6 3l9 7q5-2 10 0l9-7 1 13q5 16-15 16T5 16Z"/><path d="M11 19q2 3 5 0m8 0q2 3 5 0m-11 5q2 2 4 0M2 22l5 1m-5 4 5-1m31-4-5 1m5 4-5-1"/></svg>{% endmacro %}
+
+{% macro theme_toggle() %}
+<button type="button" title="切换主题" class="theme-toggle" onclick="toggleTheme()" aria-label="切换主题">
+    <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+    <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="5"/>
+      <line x1="12" y1="1" x2="12" y2="3"/>
+      <line x1="12" y1="21" x2="12" y2="23"/>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+      <line x1="1" y1="12" x2="3" y2="12"/>
+      <line x1="21" y1="12" x2="23" y2="12"/>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+    </svg>
+  </button>
+{% endmacro %}

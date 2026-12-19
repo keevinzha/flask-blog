@@ -1,38 +1,60 @@
 {% extends "admin/admin_base.html" %}
 {% block title %}仪表盘 – {{ site_title }}{% endblock %}
 {% block header_title %}仪表盘{% endblock %}
-
+{% block actions %}
+  <a class="btn btn-secondary" href="{{ url_for('admin.article_new', import_md=1) }}">导入 Markdown</a>
+  <a class="btn btn-primary" href="{{ url_for('admin.article_new') }}">＋ 写文章</a>
+{% endblock %}
 {% block content %}
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:2rem">
-  <div style="padding:1.5rem;border:1px solid var(--gray-200);border-radius:var(--border-radius);text-align:center">
-    <div style="font-size:2rem;font-weight:700;color:var(--color-accent-default)">{{ article_count }}</div>
-    <div style="font-size:var(--font-size-smaller);opacity:.6;margin-top:0.25rem">文章总数</div>
+<section class="gateways metrics" aria-label="博客概况">
+  <a class="gateway tech" href="{{ url_for('admin.articles', status='published') }}">
+    <svg class="engraving" viewBox="0 0 84 64" aria-hidden="true">
+      <path d="m9 26 65-19-19 50-14-15-10 8-1-16L9 26Zm21 8L74 7 41 42m-10 8 5-13 5 5"/>
+      <path stroke-dasharray="3 5" d="M7 54q5-16 11-8t-13 1"/>
+    </svg>
+    <span>已发布</span><strong>{{ published_count }}</strong>
+  </a>
+  <a class="gateway invest" href="{{ url_for('admin.articles', status='draft') }}">
+    <svg class="engraving" viewBox="0 0 84 64" aria-hidden="true">
+      <path d="M54 17V7H13v50h41V39M22 18h21m-21 9h14m-14 9h8m-8 10h7M40 36 65 9q3-3 6 0l3 3q2 3 0 5L48 44l-12 4 4-12 8 8m12-30 9 9M44 40l20-21"/>
+    </svg>
+    <span>草稿</span><strong>{{ article_count - published_count }}</strong>
+  </a>
+  <div class="gateway reading">
+    {% from "components.html" import icon %}{{ icon('reading') }}
+    <span>今日阅读</span><strong>{{ today_views }}</strong>
   </div>
-  <div style="padding:1.5rem;border:1px solid var(--gray-200);border-radius:var(--border-radius);text-align:center">
-    <div style="font-size:2rem;font-weight:700;color:var(--color-accent-tip)">{{ published_count }}</div>
-    <div style="font-size:var(--font-size-smaller);opacity:.6;margin-top:0.25rem">已发布</div>
-  </div>
-  <div style="padding:1.5rem;border:1px solid var(--gray-200);border-radius:var(--border-radius);text-align:center">
-    <div style="font-size:2rem;font-weight:700;color:var(--color-accent-note)">{{ category_count }}</div>
-    <div style="font-size:var(--font-size-smaller);opacity:.6;margin-top:0.25rem">分类数</div>
-  </div>
-  <div style="padding:1.5rem;border:1px solid var(--gray-200);border-radius:var(--border-radius);text-align:center">
-    <div style="font-size:2rem;font-weight:700;color:var(--color-accent-warning)">{{ tag_count }}</div>
-    <div style="font-size:var(--font-size-smaller);opacity:.6;margin-top:0.25rem">标签数</div>
-  </div>
-  <div style="padding:1.5rem;border:1px solid var(--gray-200);border-radius:var(--border-radius);text-align:center">
-    <div style="font-size:2rem;font-weight:700;color:var(--color-accent-caution)">{{ today_views }}</div>
-    <div style="font-size:var(--font-size-smaller);opacity:.6;margin-top:0.25rem">今日阅读</div>
-  </div>
-</div>
-
-<div class="admin-section">快捷操作</div>
-<div class="flex gap" style="margin-top:1rem">
-  <a href="{{ url_for('admin.article_new') }}" class="btn btn-primary">写文章</a>
-  <a href="{{ url_for('admin.articles') }}" class="btn btn-secondary">文章管理</a>
-  <a href="{{ url_for('admin.categories') }}" class="btn btn-secondary">分类管理</a>
-  <a href="{{ url_for('admin.tags') }}" class="btn btn-secondary">标签管理</a>
-  <a href="{{ url_for('admin.deep_work') }}" class="btn btn-secondary">深度工作</a>
-  <a href="{{ url_for('main.index') }}" target="_blank" class="btn btn-secondary">查看博客</a>
+</section>
+<div class="overview">
+  <section>
+    <h2 class="rule">最近文章<a href="{{ url_for('admin.articles') }}">全部文章 · {{ article_count }} →</a></h2>
+    <div class="entries">
+      {% for article, draft, props, locked in recent %}
+        {% set published = article and article.is_published %}
+        {% set date = draft.modified if draft else article.created_at %}
+        {% set target = url_for('blog.article_detail', slug=article.slug) if locked else url_for('writing.edit',key=draft.id) if draft else url_for('admin.article_edit', article_id=article.id) %}
+        <div class="entry">
+          <time>{{ date.strftime('%Y-%m-%d') if date }}</time>
+          {% if not published %}<span class="badge badge-draft">草稿</span>
+          {% elif draft and draft.version != draft.published_version %}<span class="badge badge-featured">待更新</span>
+          {% else %}<span class="badge badge-published">已发布</span>{% endif %}
+          <a class="entry-title" href="{{ target }}">{{ (draft.title or '无标题草稿') if draft else article.title }}</a>
+        </div>
+      {% else %}
+        <p class="empty">暂无文章，<a href="{{ url_for('admin.article_new') }}">写下第一篇 →</a></p>
+      {% endfor %}
+    </div>
+  </section>
+  <section>
+    <h2>内容管理</h2>
+    <nav class="shortcuts" aria-label="管理快捷入口">
+      <a href="{{ url_for('admin.categories') }}">分类管理 <span>{{ category_count }} →</span></a>
+      <a href="{{ url_for('admin.tags') }}">标签管理 <span>{{ tag_count }} →</span></a>
+      <a href="{{ url_for('admin.series_list') }}">专题管理 <span>→</span></a>
+      <a href="{{ url_for('admin.books') }}">书籍管理 <span>→</span></a>
+      <a href="{{ url_for('admin.projects') }}">项目管理 <span>→</span></a>
+      <a href="https://comments.keevinzha.com/ui" target="_blank" rel="noopener">评论管理 <span>↗</span></a>
+    </nav>
+  </section>
 </div>
 {% endblock %}

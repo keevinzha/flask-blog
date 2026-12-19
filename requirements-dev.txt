@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest>=8
+beautifulsoup4>=4.12
+playwright>=1.48
+ruff>=0.8
+gunicorn>=22

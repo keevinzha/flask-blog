@@ -1,0 +1,248 @@
+"""Run with python -m tests.browser_flow after npm ci. Uses only a temporary database."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import secrets
+import logging
+import os
+import subprocess
+
+from playwright.sync_api import sync_playwright, expect
+from werkzeug.serving import make_server
+
+from config import ProductionConfig
+from app import create_app, db
+from app.models import User, Draft, Article
+
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
+out = Path("instance/screens")
+out.mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory() as temp, sync_playwright() as playwright:
+    ProductionConfig.SQLALCHEMY_DATABASE_URI = "sqlite:///" + temp + "/session.db"
+    ProductionConfig.CACHE_TYPE = "SimpleCache"
+    ProductionConfig.SECRET_KEY = secrets.token_hex()
+    app = create_app("production")
+    password = secrets.token_hex()
+    with app.app_context():
+        db.create_all()
+        user = User(username="editor", email="test@example.invalid", is_admin=True)
+        user.set_password(password)
+        db.session.add(user)
+        db.session.commit()
+    # Flask-WTF checks the browser's Referer on HTTPS writes only.
+    cert, key = str(Path(temp) / "cert.pem"), str(Path(temp) / "key.pem")
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-subj",
+            "/CN=localhost",
+            "-days",
+            "1",
+            "-out",
+            cert,
+            "-keyout",
+            key,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    server = make_server("127.0.0.1", 0, app, threaded=True, ssl_context=(cert, key))
+    Thread(target=server.serve_forever, daemon=True).start()
+    origin = "https://127.0.0.1:" + str(server.server_port)
+    browser = playwright.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"))
+    errors = []
+
+    def session(width):
+        page = browser.new_page(
+            ignore_https_errors=True,
+            color_scheme="light",
+            viewport=dict(width=width, height=850),
+            is_mobile=width < 500,
+            has_touch=width < 500,
+        )
+        page.set_default_timeout(6500)
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.route(
+            "**/*",
+            lambda r: r.continue_() if r.request.url.startswith(origin) else r.abort(),
+        )
+        page.goto(origin + "/admin/login")
+        if width == 1440:
+            page.emulate_media(color_scheme="dark")
+            expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+            page.locator(".theme-toggle").click()
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+        page.fill("#username", "editor")
+        page.fill("#password", password)
+        page.click("button[type=submit]")
+        return page
+
+    def saved(page):
+        expect(page.locator("#sync")).to_contain_text("已同步", timeout=8000)
+
+    a = session(1440)
+    expect(a.locator("html")).to_have_attribute("data-theme", "light")
+    a.locator(".theme-toggle").click()
+    a.goto(origin + "/admin/articles/new")
+    expect(a.locator("html")).to_have_attribute("data-theme", "dark")
+    a.locator(".theme-toggle").click()
+    expect(a.locator("html")).to_have_attribute("data-theme", "light")
+    sample = Path("tests/roundtrip.md").read_bytes().replace(b"\n", b"\r\n")
+    a.set_input_files(
+        "#md", dict(name="信息熵.md", mimeType="text/markdown", buffer=sample)
+    )
+    expect(a.locator("#title")).to_have_value("信息熵与 KL 散度")
+    a.select_option("[name=section]", "tech")
+    a.locator("#properties summary").click()
+    a.locator("#source").press("Meta+s")
+    saved(a)
+    url = a.url
+    assert "/admin/write/" in url
+    expect(a.locator("mjx-container")).to_have_count(2)
+    a.locator("#source").evaluate("el=>{el.scrollTop=0;el.setSelectionRange(0,0)}")
+    a.locator("#preview").evaluate("el=>el.scrollTop=0")
+    a.screenshot(path=str(out / "editor-desktop.png"))
+    with a.expect_download() as download:
+        a.click("#more")
+        a.click("#export")
+    assert download.value.path().read_bytes() == sample
+    print("desktop roundtrip passed")
+    b = session(375)
+    b.locator(".menu-button").click()
+    expect(b.locator("#navigation")).to_be_visible()
+    b.keyboard.press("Escape")
+    expect(b.locator("#navigation")).to_be_hidden()
+    b.locator(".theme-toggle").click()
+    b.get_by_role("link", name="草稿").click()
+    expect(b.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(b.locator(".inventory tbody tr")).to_have_count(1)
+    assert b.evaluate("document.documentElement.scrollWidth") <= 375
+    b.screenshot(path=str(out / "articles-mobile.png"), full_page=True)
+    b.get_by_role("link", name="信息熵与 KL 散度").click()
+    assert b.url == url
+    text = sample.decode().replace("\r\n", "\n")
+    expect(b.locator("#source")).to_have_value(text)
+    b.locator("#source").focus()
+    b.locator("#source").dispatch_event("compositionstart")
+    b.fill("#source", text + "手机续写")
+    b.wait_for_timeout(2150)
+    assert "已同步" not in b.inner_text("#sync")
+    with b.expect_response(url + "/save", timeout=8000) as saving:
+        b.locator("#source").dispatch_event("compositionend")
+    assert saving.value.ok, saving.value.status
+    assert saving.value.request.headers.get("referer") == url
+    saved(b)
+    b.click("#toggle")
+    expect(b.locator("#preview")).to_contain_text("手机续写")
+    b.click("#toggle")
+    b.screenshot(path=str(out / "editor-mobile.png"))
+    assert b.evaluate("document.documentElement.scrollWidth") <= 375
+    c = session(1280)
+    c.goto(url)
+    expect(c.locator("#source")).to_have_value(text + "手机续写")
+    print("three sessions passed")
+    a.fill("#source", "旧版本续写")
+    a.click("#save")
+    expect(a.locator("#compare")).to_be_visible()
+    a.click("#accept")
+    assert a.input_value("#source").endswith("手机续写")
+    print("conflict passed")
+    b.context.set_offline(True)
+    b.fill("#source", "offline version")
+    b.wait_for_timeout(2400)
+    expect(b.locator("#sync")).to_contain_text("仅本机保存")
+    b.context.set_offline(False)
+    saved(b)
+    c.reload()
+    expect(c.locator("#source")).to_have_value("offline version")
+    c.set_input_files(
+        "#md", dict(name="返回.md", mimeType="text/markdown", buffer=sample)
+    )
+    expect(c.locator("#compare")).to_be_visible()
+    c.click("#accept")
+    saved(c)
+    expect(c.locator("#source")).to_have_value(text)
+    print("offline and file return passed")
+    with app.app_context():
+        assert Draft.query.count() == 1 and not Article.query.count()
+    from PIL import Image
+    import io
+    from app.views import uploads
+
+    buf = io.BytesIO()
+    Image.new("RGB", (5, 5)).save(buf, "PNG")
+    calls = []
+
+    def put(data, suffix):
+        calls.append(suffix)
+        if len(calls) == 1:
+            raise OSError("offline")
+        return "https://example.invalid/preview-test.png"
+
+    uploads.put_image = put
+    c.locator("#source").evaluate("el=>el.setSelectionRange(0,0)")
+    c.set_input_files(
+        "#photo", dict(name="sample.png", mimeType="image/png", buffer=buf.getvalue())
+    )
+    c.locator("#jobs button").first.click()
+    expect(c.locator("#jobs")).to_be_empty()
+    saved(c)
+    assert c.input_value("#source").count("preview-test.png") == 1 and len(calls) == 2
+    print("image retry passed")
+    c.evaluate(
+        "() => {window.oldSet=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('full')}}"
+    )
+    c.fill("#source", "本地存储已满")
+    expect(c.locator("#sync")).to_contain_text("本机存储失败")
+    c.click("#save")
+    saved(c)
+    print("storage failure passed")
+    c.evaluate("() => {Storage.prototype.setItem=window.oldSet}")
+    c.context.clear_cookies()
+    c.fill("#source", "未丢失")
+    c.click("#save")
+    expect(c.locator("#sync")).to_contain_text("仅本机保存")
+    assert c.input_value("#source") == "未丢失"
+    print("expired login passed")
+    c.goto(origin + "/admin/login")
+    c.fill("#username", "editor")
+    c.fill("#password", password)
+    c.click("button[type=submit]")
+    c.goto(url)
+    expect(c.locator("#compare")).to_be_visible()
+    c.click("#accept")
+    saved(c)
+    assert c.input_value("#source") == "未丢失"
+    print("reopen and recover passed")
+    c.fill("#source", r"测试 $\notARealCommand$")
+    c.click("#save")
+    saved(c)
+    expect(c.locator(".prose .arithmatex")).to_be_visible()
+    expect(c.locator(".math-fallback")).to_have_count(1)
+    c.on("dialog", lambda d: d.accept())
+    c.click("#publish")
+    expect(c.locator("#alert")).to_contain_text("已发布")
+    c.fill("#source", "仅在后台可见")
+    c.click("#save")
+    saved(c)
+    with app.app_context():
+        arow = Article.query.one()
+        assert "仅在后台可见" not in arow.content
+        assert "notARealCommand" in arow.content
+    print("explicit publication and autosave isolation passed")
+    c.get_by_role("link", name="返回文章管理").click()
+    expect(c.locator(".inventory tbody tr")).to_have_count(1)
+    expect(c.locator(".inventory")).to_contain_text("有未发布修改")
+    c.screenshot(path=str(out / "articles-desktop.png"))
+    c.locator(".article-tabs").get_by_text("草稿").click()
+    expect(c.locator(".inventory")).to_contain_text("暂无草稿")
+    print("unified inventory passed")
+    assert not errors, errors
+    browser.close()
+    server.shutdown()

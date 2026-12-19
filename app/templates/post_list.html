@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}
-  {% if current_tag %}{{ current_tag }} – {% endif %}{{ site_title }}
+  {{ current_series.title if current_series else current_category.name if current_category else current_tag or '所有文章' }} – {{ site_title }}
 {% endblock %}
 
 {% block description %}
@@ -45,6 +45,7 @@
 {% endblock %}
 
 {% block content %}
+<h1>{{ current_series.title if current_series else current_category.name if current_category else current_tag or '所有文章' }}</h1>
 {% for post in posts %}
 {% if post.__class__.__name__ == 'Series' %}
 <article class="book-post markdown">
@@ -133,7 +134,7 @@
       {% endif %}
 
       <div class="book-post-content markdown-inner">
-        {{ post.summary | safe }}
+        {{ post.summary or "" }}
       </div>
     </div>
   </div>

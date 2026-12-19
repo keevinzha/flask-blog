@@ -1,188 +1,112 @@
 {% extends "admin/admin_base.html" %}
-
-{# ──────────────────────────────────────────
-   Expected context from Flask view:
-     site_title   – str
-     site_logo    – str | None
-     nav_items    – list[dict]
-     articles     – list[Article]  each has:
-                      id, title, slug, date, published, featured,
-                      categories (list), tags (list)
-     pagination   – flask_sqlalchemy Pagination | None
-     categories   – list[Category]  for the filter dropdown
-     search_q     – str   current search query
-     filter_cat   – str   current category filter value
-     copyright    – str | None
-──────────────────────────────────────────── #}
-
 {% block title %}文章管理 – {{ site_title }}{% endblock %}
-{% block description %}后台文章列表{% endblock %}
 {% block header_title %}文章管理{% endblock %}
 
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% block actions %}
+  <a class="btn btn-secondary" href="{{ url_for('admin.article_new', import_md=1) }}">导入 Markdown</a>
+  <a class="btn btn-primary" href="{{ url_for('admin.article_new') }}">新建文章</a>
 {% endblock %}
-
-{# No TOC needed in admin #}
-{% block toc %}{% endblock %}
-{% block show_toc_icon %}{% endblock %}
-
 {% block content %}
-
-{# ── Toolbar ── #}
-<form method="get" action="" class="admin-toolbar">
-  {# Search #}
-  <input
-    type="search"
-    name="q"
-    value="{{ search_q | default('') }}"
-    placeholder="搜索标题 / Slug…"
-    class="admin-input"
-    aria-label="搜索文章"
-  />
-
-  {# Category filter #}
+<nav class="article-tabs" aria-label="文章状态">
+  {% for value, label in [('', '全部'), ('draft', '草稿'), ('published', '已发布')] %}
+    <a href="{{ url_for('admin.articles', status=value, q=search_q, cat=filter_cat) }}"
+       {% if status == value %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<form method="get" class="admin-toolbar article-filters">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ search_q }}" placeholder="搜索标题或 Slug" class="admin-input" aria-label="搜索文章">
   <select name="cat" class="admin-select" aria-label="按分类筛选">
     <option value="">全部分类</option>
-    {% for cat in (categories or []) %}
-    <option value="{{ cat.name }}"
-      {% if filter_cat == cat.name %}selected{% endif %}>
-      {{ cat.name }}
-    </option>
+    {% for cat in categories %}
+      <option value="{{ cat.name }}" {% if filter_cat == cat.name %}selected{% endif %}>{{ cat.name }}</option>
     {% endfor %}
   </select>
-
   <button type="submit" class="btn btn-secondary">筛选</button>
   {% if search_q or filter_cat %}
-  <a href="{{ url_for(request.endpoint) }}" class="btn btn-secondary">清除</a>
+    <a href="{{ url_for('admin.articles', status=status) }}" class="btn btn-secondary">清除</a>
   {% endif %}
-
-  <div class="admin-toolbar-end">
-    <a href="{{ url_for('admin.article_new') }}" class="btn btn-primary">新建文章</a>
-  </div>
+  <small class="admin-toolbar-end">共 {{ pagination.total }} 篇</small>
 </form>
 
-{# ── Article table ── #}
 <div style="overflow-x:auto">
-<table class="admin-table">
+<table class="admin-table inventory">
   <thead>
     <tr>
-      <th>标题</th>
-      <th>Slug</th>
-      <th>分类</th>
-      <th>标签</th>
-      <th class="col-date">日期</th>
-      <th class="col-status">状态</th>
-      <th class="col-actions">操作</th>
+      <th>标题</th><th>分类</th><th>标签</th>
+      <th class="col-date">日期</th><th class="col-status">状态</th><th class="col-actions">操作</th>
     </tr>
   </thead>
   <tbody>
-    {% for article in (articles or []) %}
-    <tr>
-      <td data-label="标题">
-        <a href="{{ url_for('blog.article_detail', slug=article.slug) }}" target="_blank" rel="noopener">
-          {{ article.title }}
-        </a>
-      </td>
-      <td data-label="Slug">
-        <code style="font-size:var(--font-size-smallest)">{{ article.slug }}</code>
-      </td>
-      <td data-label="分类">
-        {% for cat in ([article.category] if article.category else [] or []) %}
-          {% if not loop.first %}, {% endif %}{{ cat.name }}
-        {% endfor %}
-      </td>
-      <td data-label="标签">
-        {% for tag in (article.tags or []) %}
-          {% if not loop.first %}, {% endif %}{{ tag.name }}
-        {% endfor %}
-      </td>
-      <td data-label="日期" class="col-date">
-        {% if article.created_at %}{{ article.created_at.strftime('%Y-%m-%d') }}{% endif %}
-      </td>
-      <td data-label="状态" class="col-status">
-        {% if article.is_published %}
-          <span class="badge badge-published">已发布</span>
-        {% else %}
-          <span class="badge badge-draft">草稿</span>
-        {% endif %}
-        {% if article.is_recommended %}
-          <span class="badge badge-featured">推荐</span>
-        {% endif %}
-      </td>
-      <td class="col-actions">
-        <a href="{{ url_for('admin.article_edit', article_id=article.id) }}"
-           class="btn btn-secondary btn-sm">编辑</a>
-
-        {# Delete via small form to allow POST + CSRF #}
-        <form method="post"
-              action="{{ url_for('admin.article_delete', article_id=article.id) }}"
-              style="display:inline"
-              onsubmit="return confirm('确认删除《{{ article.title | e }}》？')">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-danger btn-sm">删除</button>
-        </form>
-      </td>
-    </tr>
+    {% for article, draft, props, locked in pagination.items %}
+      {% set published = article and article.is_published %}
+      {% set pending = published and draft and draft.version != draft.published_version %}
+      {% set edit_url = url_for('writing.edit', key=draft.id) if draft else url_for('admin.article_edit', article_id=article.id) %}
+      {% set title = draft.title if draft else article.title %}
+      {% set slug = props.slug if draft else article.slug %}
+      {% set category_id = props.category if draft else article.category_id %}
+      {% set date = draft.modified if draft else article.created_at %}
+      <tr>
+        <td data-label="标题">
+          {% if published %}
+            <a href="{{ url_for('blog.article_detail', slug=article.slug) }}" target="_blank" rel="noopener">{{ article.title }}</a>
+            {% if pending and title != article.title %}<small>新标题 · {{ title or '未命名' }}</small>{% endif %}
+          {% else %}
+            <a href="{{ edit_url }}">{{ title or '无标题草稿' }}</a>
+          {% endif %}
+          {% if slug %}<small>{{ slug }}</small>{% endif %}
+        </td>
+        <td data-label="分类">{{ category_names.get(category_id, '—') }}</td>
+        <td data-label="标签">{{ (props.tags if draft else article.tags|map(attribute='name')|join(', ')) or '—' }}</td>
+        <td data-label="日期" class="col-date">
+          {% if date %}<time datetime="{{ date.isoformat() }}{{ 'Z' if draft }}">{{ date.strftime('%Y-%m-%d') }}</time>{% endif %}
+          {% if draft %}<small>{{ date.strftime('%H:%M') }} UTC</small>{% endif %}
+        </td>
+        <td data-label="状态" class="col-status">
+          {% if published %}
+            <span class="badge badge-published">已发布</span>
+            {% if pending %}<small>有未发布修改</small>{% endif %}
+            {% if article.is_recommended %}<span class="badge badge-featured">推荐</span>{% endif %}
+          {% else %}
+            <span class="badge badge-draft">草稿</span>
+          {% endif %}
+        </td>
+        <td class="col-actions">
+          {% if locked %}
+            <small>其他管理员编辑中</small>
+          {% else %}
+            <a href="{{ edit_url }}" class="btn btn-secondary btn-sm">编辑</a>
+            {% set private_draft = draft and not published %}
+            {% set delete_url = url_for('admin.draft_delete', key=draft.id) if private_draft else url_for('admin.article_delete', article_id=article.id) %}
+            <form method="post" action="{{ delete_url }}"
+                  onsubmit="return confirm('{{ '确定永久删除这篇草稿和所有历史版本？' if private_draft else '确定删除公开文章并保留草稿？' if draft else '确定删除这篇文章？' }}')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if draft %}<input type="hidden" name="version" value="{{ draft.version }}">{% endif %}
+              <button type="submit" class="btn btn-danger btn-sm">{{ '删除公开版' if published and draft else '删除' }}</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
     {% else %}
-    <tr>
-      <td colspan="7" style="text-align:center;opacity:.5;padding:2rem 0">
-        暂无文章
-        {% if search_q or filter_cat %} — 试着清除筛选条件{% endif %}
-      </td>
-    </tr>
+      <tr><td colspan="6" style="text-align:center;padding:2rem 0">
+        {{ '没有符合条件的文章' if search_q or filter_cat else '暂无草稿' if status=='draft' else '暂无文章' }}
+      </td></tr>
     {% endfor %}
   </tbody>
 </table>
 </div>
-
-{# ── Pagination ── #}
-{% if pagination and pagination.pages > 1 %}
-<div class="flex flex-wrap justify-between" style="margin-top:.5rem;font-size:var(--font-size-smaller)">
-  <span>
-    {% if pagination.has_prev %}
-    <a href="{{ url_for(request.endpoint, page=pagination.prev_num,
-                        q=search_q, cat=filter_cat, **request.view_args) }}"
-       class="btn btn-secondary btn-sm">
-      <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="15 18 9 12 15 6"/>
-      </svg>
-      上一页
-    </a>
-    {% endif %}
-  </span>
-
-  <span class="flex align-center gap">
-    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
-      {% if p %}
-        {% if p == pagination.page %}
-          <span style="font-weight:bold">{{ p }}</span>
-        {% else %}
-          <a href="{{ url_for(request.endpoint, page=p,
-                              q=search_q, cat=filter_cat, **request.view_args) }}">{{ p }}</a>
-        {% endif %}
-      {% else %}
-        <span>…</span>
-      {% endif %}
-    {% endfor %}
-    <span style="opacity:.5">/ {{ pagination.pages }} 页，共 {{ pagination.total }} 篇</span>
-  </span>
-
-  <span>
-    {% if pagination.has_next %}
-    <a href="{{ url_for(request.endpoint, page=pagination.next_num,
-                        q=search_q, cat=filter_cat, **request.view_args) }}"
-       class="btn btn-secondary btn-sm">
-      下一页
-      <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="9 18 15 12 9 6"/>
-      </svg>
-    </a>
-    {% endif %}
-  </span>
-</div>
+{% if pagination.pages > 1 %}
+{% macro page_link(number, label) -%}
+  <a href="{{ url_for('admin.articles', page=number, q=search_q, cat=filter_cat, status=status) }}">{{ label }}</a>
+{%- endmacro %}
+<nav class="article-pages" aria-label="文章分页">
+  {% if pagination.has_prev %}{{ page_link(pagination.prev_num, '上一页') }}{% endif %}
+  {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+    {% if not p %}<span>…</span>
+    {% elif p == pagination.page %}<strong aria-current="page">{{ p }}</strong>
+    {% else %}{{ page_link(p, p) }}{% endif %}
+  {% endfor %}
+  {% if pagination.has_next %}{{ page_link(pagination.next_num, '下一页') }}{% endif %}
+</nav>
 {% endif %}
-
 {% endblock %}

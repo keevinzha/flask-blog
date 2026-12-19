@@ -1,19 +1,8 @@
 {% extends "admin/admin_base.html" %}
 {% block title %}标签管理 – {{ site_title }}{% endblock %}
 {% block header_title %}标签管理{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
-{% endblock %}
-{% block toc %}{% endblock %}
-{% block show_toc_icon %}{% endblock %}
-
+{% block actions %}<a href="{{ url_for('admin.tag_new') }}" class="btn btn-primary">新建标签</a>{% endblock %}
 {% block content %}
-<div class="admin-toolbar">
-  <div class="admin-toolbar-end">
-    <a href="{{ url_for('admin.tag_new') }}" class="btn btn-primary">新建标签</a>
-  </div>
-</div>
-
 <table class="admin-table">
   <thead>
     <tr>
@@ -26,9 +15,9 @@
   <tbody>
     {% for tag in tags %}
     <tr>
-      <td>{{ tag.name }}</td>
-      <td><code>{{ tag.slug }}</code></td>
-      <td>{{ tag.articles.count() }}</td>
+      <td data-label="名称">{{ tag.name }}</td>
+      <td data-label="Slug"><code>{{ tag.slug }}</code></td>
+      <td data-label="文章数">{{ tag.articles.count() }}</td>
       <td>
         <a href="{{ url_for('admin.tag_edit', tag_id=tag.id) }}" class="btn btn-secondary btn-sm">编辑</a>
         <form method="post" action="{{ url_for('admin.tag_delete', tag_id=tag.id) }}"
@@ -39,7 +28,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" style="text-align:center;opacity:.5;padding:2rem 0">暂无标签</td></tr>
+    <tr><td colspan="4" class="empty">暂无标签</td></tr>
     {% endfor %}
   </tbody>
 </table>

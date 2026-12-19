@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from 'components.html' import rows, shelf, projects_list,icon %}
+{% block content %}
+<header class="intro"><h1>猫窝</h1><p>一个关于技术、投资与阅读的个人博客。</p></header>
+<div class="gateways">
+{% for key,pair in sections.items() %}
+  {% set article=latest[key] %}
+  <section class="gateway {{ key }}">
+    {{ icon(key) }}
+    <h2><a href="/{{ key }}">{{ pair[0] }} <span>↗</span></a></h2>
+    <p>{{ pair[1] }}</p>
+    {% if article %}<div><time>{{ article.created_at.strftime('%Y-%m-%d') }}</time>
+    <a href="{{ url_for('blog.article_detail',slug=article.slug) }}">{{ article.title }}</a></div>{% endif %}
+  </section>
+{% endfor %}
+</div>
+<h2 class="rule">最近更新</h2>
+{{ rows(recent,sections) }}
+<a class="more" href="/archive">查看完整归档 →</a>
+{% if books %}<h2 class="rule">最近在读 <a href="/reading">全部在读 →</a></h2>{{ shelf(books,'reading',true) }}{% endif %}
+{{ projects_list(projects) }}
+{% endblock %}

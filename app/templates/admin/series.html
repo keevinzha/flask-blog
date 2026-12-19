@@ -1,18 +1,8 @@
 {% extends "admin/admin_base.html" %}
 {% block title %}专题管理 – {{ site_title }}{% endblock %}
 {% block header_title %}专题管理{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
-{% endblock %}
-{% block toc %}{% endblock %}
-{% block show_toc_icon %}{% endblock %}
+{% block actions %}<a href="{{ url_for('admin.series_new') }}" class="btn btn-primary">新建专题</a>{% endblock %}
 {% block content %}
-<div class="admin-toolbar">
-  <div class="admin-toolbar-end">
-    <a href="{{ url_for('admin.series_new') }}" class="btn btn-primary">新建专题</a>
-  </div>
-</div>
-
 <table class="admin-table">
   <thead>
     <tr>
@@ -26,10 +16,10 @@
   <tbody>
     {% for s in series %}
     <tr>
-      <td>{{ s.title }}</td>
-      <td><code>{{ s.slug }}</code></td>
-      <td>{{ s.description or '—' }}</td>
-      <td>{{ s.articles.count() }}</td>
+      <td data-label="标题">{{ s.title }}</td>
+      <td data-label="Slug"><code>{{ s.slug }}</code></td>
+      <td data-label="描述">{{ s.description or '—' }}</td>
+      <td data-label="文章数">{{ s.articles.count() }}</td>
       <td>
         <a href="{{ url_for('admin.series_edit', series_id=s.id) }}" class="btn btn-secondary btn-sm">编辑</a>
         <form method="post" action="{{ url_for('admin.series_delete', series_id=s.id) }}"
@@ -40,7 +30,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" style="text-align:center;opacity:.5;padding:2rem 0">暂无专题</td></tr>
+    <tr><td colspan="5" class="empty">暂无专题</td></tr>
     {% endfor %}
   </tbody>
 </table>

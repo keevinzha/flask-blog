@@ -1,0 +1,27 @@
+<script>
+window.MathJax = {
+  startup: {
+    ready() {
+      MathJax.startup.defaultReady();
+      const doc=MathJax.startup.document;
+      doc.addRenderAction('markErrors', 201, () => {
+        for (const item of doc.math) {
+          const node=item.typesetRoot;
+          if (node && node.querySelector('mjx-merror, [data-mjx-error], mjx-mtext[style*="red"]')) {
+            node.classList.add('math-fallback');
+            node.textContent=item.math;
+            node.title='无法渲染此公式，已显示原文';
+          }
+        }
+      });
+    }
+  },
+  loader: {load: ['ui/safe']},
+  tex: {packages: {'[-]': ['autoload','require','html','newcommand','configmacros']},
+        inlineMath: [['\\(', '\\)']], displayMath: [['\\[','\\]']],
+        maxBuffer: 32768},
+  options: {ignoreHtmlClass: '.*', processHtmlClass: 'arithmatex',
+            safeOptions: {allow: {URLs: 'none', classes: 'none', cssIDs: 'none', styles: 'none'}}}
+};
+</script>
+<script defer src="{{ mathjax_src }}"></script>

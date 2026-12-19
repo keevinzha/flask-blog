@@ -25,7 +25,7 @@ def build_weeks_json(year=None, num_weeks=None):
 
     sessions = (
         DeepWorkSession.query
-        .filter(db.func.year(DeepWorkSession.session_date) == year)
+        .filter(db.extract("year", DeepWorkSession.session_date) == year)
         .order_by(DeepWorkSession.session_date, DeepWorkSession.id)
         .all()
     )
@@ -62,7 +62,7 @@ def build_weeks_json(year=None, num_weeks=None):
             'label': week_label(iso_year, iso_week),
             'current': is_current,
             'sessions': [
-                {'bt': s.is_breakthrough, 'seed': s.seed}
+                {'month': s.session_date.month, 'bt': s.is_breakthrough, 'seed': s.seed}
                 for s in weeks_map.get(key, [])
             ],
         })

@@ -1,0 +1,75 @@
+{
+  "tech": {
+    "数学基础": [
+      "information-entropy-and-kl-divergence",
+      "2023-11-16-matrix-mul-time-complexity",
+      "2022-04-10-interpolation"
+    ],
+    "机器学习": [
+      "2025-02-17-deeplm-1",
+      "2024-07-09-Hackathon2024talk",
+      "2022-07-21-PySyft-deployment",
+      "2022-06-23-",
+      "2022-05-23-Coursera-GAN-2",
+      "2022-05-23-Coursera-GAN-1",
+      "2022-05-23-Coursera-AMP-1",
+      "2022-04-13-unsupervise-learning"
+    ],
+    "医学影像": [
+      "image-registration-metrics"
+    ],
+    "论文阅读": [
+      "voxelmorph-a-learning-framework-for-deformable-medical-image-registration",
+      "one-for-multiple-physics-informed-synthetic-data-boosts-generalizable-deep-learning-for-fast-mri-reconstruction",
+      "mbss-t1-model-based-subject-specific-self-supervised-motion-correction-for-robust-cardiac-t1-mapping",
+      "pcmc-t1-free-breathing-myocardial-t1-mapping-with-physically-constrained-motion-correction",
+      "myomapnet",
+      "2022-06-23-fedrated-learning-review-note"
+    ],
+    "编程开发": [
+      "python-decorator",
+      "2025-01-06-vscode-remote-cpp",
+      "2023-03-14-",
+      "2022-08-08-jypyter-and-pycharm",
+      "2022-07-06-gpu-queue",
+      "2022-06-14-python-for-hack-reading-notes",
+      "2022-04-11-auto-signin"
+    ],
+    "折腾记录": [
+      "lei-she-ling-ren-qian-xing-ban-2016an-zhuang-archlinux",
+      "2023-12-14-rocky9-modify-ssh-port",
+      "2023-11-18-Synology-docker-gitlab",
+      "2023-03-26-my-first-hhkb",
+      "2023-03-13-frp",
+      "2023-03-07-Synology-unlock-VS",
+      "2022-12-06-AC2100-Openwrt",
+      "2022-11-04-GPU-ERR",
+      "2022-06-16-vnc-vs-anaconda",
+      "2022-06-08-fuck-mx-master2s",
+      "2022-03-30-rasberrypi-transmission",
+      "2022-03-30-anaconda-install-issue",
+      "2022-03-28-server-attack-preventation"
+    ]
+  },
+  "invest": {
+    "投资阅读": [
+      "the-intelligent-investor-md1",
+      "the-intelligent-investor-md2"
+    ]
+  },
+  "reading": {
+    "文学": [
+      "run-with-the-wind",
+      "atlas-shrugged"
+    ],
+    "非虚构": [
+      "deep-works-reading-note",
+      "2024-08-12-science-writing"
+    ],
+    "随笔": [
+      "2024-11-11-no-more-bailan",
+      "2022-03-29-procrastination",
+      "2022-03-29-new-blog"
+    ]
+  }
+}

@@ -1,144 +1,37 @@
 {% extends "base.html" %}
-
 {% block title %}{{ post.title }} – {{ site_title }}{% endblock %}
 {% block description %}{{ post.summary | default(post.title, true) | striptags }}{% endblock %}
-
-{% block header_title %}{{ post.title }}{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="https://unpkg.com/@waline/client@v3/dist/waline.css">
-{% endblock %}
-
+{% block extra_css %}{% if request.host.split(':')[0] not in ['127.0.0.1','localhost'] %}<link rel="stylesheet" href="https://unpkg.com/@waline/client@v3/dist/waline.css">{% endif %}{% endblock %}
+{% macro link(a) %}<a href="{{ url_for('blog.article_detail',slug=a.slug) }}">{{ a.title }}</a>{% endmacro %}
 {% block toc %}
-{% if toc_html %}
-{{ toc_html | safe }}
-{% endif %}
-
-{% if all_tags %}
-<nav>
-  <ul>
-    <li class="book-section-flat">
-      <span>标签</span>
-      <ul>
-        {% for tag in all_tags %}
-        <li class="flex align-center">
-          <a href="{{ url_for('blog.tag', slug=tag.slug) }}">{{ tag.name }}</a>
-        </li>
-        {% endfor %}
-      </ul>
-    </li>
-  </ul>
-</nav>
-{% endif %}
-
-{% if all_categories %}
-<nav>
-  <ul>
-    <li class="book-section-flat">
-      <span>分类</span>
-      <ul>
-        {% for cat in all_categories %}
-        <li class="flex align-center">
-          <a href="{{ url_for('blog.category', slug=cat.slug) }}">{{ cat.name }}</a>
-        </li>
-        {% endfor %}
-      </ul>
-    </li>
-  </ul>
-</nav>
-{% endif %}
+{% if series_posts %}<strong><a href="{{ url_for('blog.series',slug=post.series.slug) }}">{{ post.series.title }}</a></strong>
+<ol>{% for a in series_posts %}<li>{{ link(a) }}</li>{% endfor %}</ol>{% endif %}
+{% if '<li>' in toc_html %}<strong>文章目录</strong>{{ toc_html|safe }}{% endif %}
+{% if all_categories %}<h3>分类</h3>
+{% for c in all_categories %}<a class="tag" href="{{ url_for('main.section_page',section=active,category=c.slug) }}">{{ c.name }}</a>{% endfor %}{% endif %}
 {% endblock %}
-
 {% block content %}
-<article class="markdown book-post">
-  <h1>{{ post.title }}</h1>
-
-  <div>
-    <div class="flex align-center gap text-small">
-      {% if post.created_at %}
-      <div class="flex align-center book-post-date">
-        <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-          fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-          <line x1="16" y1="2" x2="16" y2="6"/>
-          <line x1="8"  y1="2" x2="8"  y2="6"/>
-          <line x1="3"  y1="10" x2="21" y2="10"/>
-        </svg>
-        <span>{{ post.created_at.strftime('%Y-%m-%d') }}</span>
-      </div>
-      {% endif %}
-      <div class="flex align-center">
-        <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-          fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-          <circle cx="12" cy="12" r="3"/>
-        </svg>
-        <span>{{ post.view_count }}</span>
-      </div>
-    </div>
-
-    {% if post.tags %}
-    <div class="text-small">
-      {% for tag in post.tags %}
-        {% if not loop.first %}, {% endif %}
-        <a href="{{ url_for('blog.tag', slug=tag.slug) }}">{{ tag.name }}</a>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if post.category %}
-    <div class="text-small">
-      <a href="{{ url_for('blog.category', slug=post.category.slug) }}">{{ post.category.name }}</a>
-    </div>
-    {% endif %}
-  </div>
-
-  <div class="book-post-content markdown-inner">
-    {{ content_html | safe }}
-  </div>
+<nav class="crumb"><a href="/">首页</a> / {% if active %}<a href="/{{ active }}">{{ sections[active][0] }}</a>{% else %}<a href="/archive">归档</a>{% endif %} / 文章</nav>
+<article class="story">
+<h1>{{ post.title }}</h1>
+<div class="meta"><time>{{ post.created_at.date() }}</time> · {{ post.view_count }} 次阅读
+{% if active and post.category %} · <a href="{{ url_for('main.section_page',section=active,category=post.category.slug) }}">{{ post.category.name }}</a>{% endif %}
+{% if active %}{% for t in post.tags %}<a class="tag" href="{{ url_for('main.section_page',section=active,tag=t.slug) }}">#{{ t.name }}</a>{% endfor %}{% endif %}</div>
+{% if '<li>' in toc_html %}<details class="mobile-toc"><summary>文章目录</summary>{{ toc_html|safe }}</details>{% endif %}
+<div class="prose markdown">{{ content_html|safe }}</div>
 </article>
-
+{% for tool in tools %}<a class="feature" href="/playground">Playground · {{ tool.name }} →</a>{% endfor %}
+{% for a,b,unit in [(chapter[0],chapter[1],'章'),(chronological[0],chronological[1],'篇')] %}
+{% if a or b %}<nav class="neighbours">
+<span>{% if a %}上一{{ unit }} · {{ link(a) }}{% endif %}</span><span>{% if b %}下一{{ unit }} · {{ link(b) }}{% endif %}</span>
+</nav>{% endif %}
+{% endfor %}
+{% if related %}<h2>相关阅读</h2>{% for a in related %}<p>{{ link(a) }}</p>{% endfor %}{% endif %}
 <div id="waline" style="margin-top:2rem"></div>
 {% endblock %}
-
-{% block footer %}
-{% if prev_post or next_post %}
-<div class="flex flex-wrap justify-between">
-  <span>
-    {% if prev_post %}
-    <a href="{{ url_for('blog.article_detail', slug=prev_post.slug) }}" class="flex align-center">
-      <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="15 18 9 12 15 6"/>
-      </svg>
-      <span>{{ prev_post.title }}</span>
-    </a>
-    {% endif %}
-  </span>
-  <span>
-    {% if next_post %}
-    <a href="{{ url_for('blog.article_detail', slug=next_post.slug) }}" class="flex align-center">
-      <span>{{ next_post.title }}</span>
-      <svg class="book-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="9 18 15 12 9 6"/>
-      </svg>
-    </a>
-    {% endif %}
-  </span>
-</div>
-{% endif %}
-{{ super() }}
-{% endblock %}
-
-{% block extra_js %}
+{% block extra_js %}{% if request.host.split(':')[0] not in ['127.0.0.1','localhost'] %}
 <script type="module">
   import { init } from 'https://unpkg.com/@waline/client@v3/dist/waline.js';
-  init({
-    el: '#waline',
-    serverURL: 'https://comments.keevinzha.com',
-    lang: 'zh-CN',
-    dark: '[data-theme="dark"]',
-  });
+  init({el:'#waline',serverURL:'https://comments.keevinzha.com',lang:'zh-CN',dark:'[data-theme="dark"]'});
 </script>
-{% endblock %}
+{% endif %}{% endblock %}

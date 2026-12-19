@@ -1,258 +1,77 @@
-{% extends "admin/admin_base.html" %}
-
-{% set is_edit = article is not none and article.id %}
-{% set page_title = ('编辑文章' if is_edit else '新建文章') %}
-
-{% block title %}{{ page_title }} – {{ site_title }}{% endblock %}
-{% block description %}{{ page_title }}{% endblock %}
-{% block header_title %}{{ page_title }}{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/nord.min.css">
-{% endblock %}
-
-{% block toc %}{% endblock %}
-{% block show_toc_icon %}{% endblock %}
-
-{% block content %}
-
-<div style="font-size:var(--font-size-smaller);margin-bottom:1.25rem;opacity:.7">
-  <a href="{{ url_for('admin.articles') }}">文章管理</a>
-  <span> / </span>
-  <span>{{ page_title }}</span>
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>写作 · 猫窝</title>
+<link rel="stylesheet" href="/static/css/book.css">
+<link rel="stylesheet" href="/static/css/theme.css">
+<link rel="stylesheet" href="/static/css/highlight.css">
+<link rel="stylesheet" href="/static/css/journal.css">
+<link rel="stylesheet" href="/static/css/editor.css?v=2">
+<script src="/static/js/theme.js?v=20261219b"></script>
+{% include '_math.html' %}
+</head>
+<body class="workspace" data-owner="{{ current_user.id }}">
+{% from 'components.html' import theme_toggle %}
+<header>
+<a href="{{ url_for('admin.articles') }}" aria-label="返回文章管理">← 返回</a>
+<output id="sync" aria-live="polite"></output>
+<button id="save">保存</button>
+<div class="modes"><button data-mode="edit">编辑</button><button data-mode="split">分栏</button><button data-mode="preview">预览</button></div>
+<button id="toggle">预览</button>
+<button id="more">更多</button>
+{{ theme_toggle() }}
+<button id="publish" class="primary"></button>
+</header>
+<div id="alert" role="status"></div>
+<main>
+<div id="fields">
+<input id="title" name="title" maxlength="256" placeholder="文章标题" aria-label="文章标题">
+<details id="properties" {% if not initial.version and not initial.article %}open{% endif %}>
+<summary>文章属性 · <span id="section-name"></span></summary>
+<div class="properties">
+<label>主板块<select name="section"><option value="">发布前选择</option>{% for k,pair in sections.items() %}<option value="{{ k }}">{{ pair[0] }}</option>{% endfor %}</select></label>
+<label>分组<input name="topic" list="topics" maxlength="64" placeholder="如 论文阅读"></label>
+<datalist id="topics">{% for name in ['数学基础','机器学习','医学影像','论文阅读','编程开发','折腾记录','投资阅读','随笔','文学','非虚构'] %}<option>{{ name }}</option>{% endfor %}</datalist>
+<label>文章网址 /blog/<input name="slug" maxlength="256" placeholder="留空按标题生成"></label>
+<label>分类<select name="category"><option value="">无</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+<label>标签<input name="tags" list="tag-list" placeholder="用逗号分隔"></label>
+<datalist id="tag-list">{% for t in tags %}<option>{{ t.name }}</option>{% endfor %}</datalist>
+<label>系列<select name="series"><option value="">无</option>{% for s in series %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</select></label>
+<label>章节序号<input type="number" min="0" name="order"></label>
+<label>关联书籍（多选）<select multiple name="books" size="4">{% for b in books %}<option value="{{ b.id }}">{{ b.title }}</option>{% endfor %}</select></label>
+<label>摘要<textarea name="summary" maxlength="512"></textarea></label>
+<label><input type="checkbox" name="recommended"> 推荐文章</label>
+<input type="hidden" name="theme">
 </div>
-
-<form
-  id="article-form"
-  method="post"
-  action="{{ url_for('admin.article_save', article_id=article.id if is_edit else 0) }}"
-  enctype="multipart/form-data"
-  class="admin-form"
->
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if is_edit %}
-  <input type="hidden" name="article_id" value="{{ article.id }}">
-  {% endif %}
-
-  <div class="admin-section">基本信息</div>
-
-  <div class="form-group">
-    <label for="title">标题 <span style="color:var(--color-accent-caution)">*</span></label>
-    <input
-      id="title" name="title" type="text"
-      class="admin-input"
-      style="width:100%"
-      value="{{ article.title if is_edit else '' }}"
-      placeholder="文章标题"
-      required
-      oninput="autoSlug(this.value)"
-    />
-  </div>
-
-  <div class="form-row">
-    <div class="form-group">
-      <label for="slug">Slug <span style="color:var(--color-accent-caution)">*</span></label>
-      <input
-        id="slug" name="slug" type="text"
-        class="admin-input"
-        style="width:100%"
-        value="{{ article.slug if is_edit else '' }}"
-        placeholder="url-friendly-slug"
-        required
-      />
-      <span class="form-hint">只允许小写字母、数字和连字符</span>
-    </div>
-
-    <div class="form-group">
-      <label for="date">发布日期</label>
-      <input
-        id="date" name="date" type="date"
-        class="admin-input"
-        style="width:100%"
-        value="{{ article.created_at.strftime('%Y-%m-%d') if (is_edit and article.created_at) else '' }}"
-      />
-    </div>
-  </div>
-
-  <div class="form-group">
-    <label for="summary">摘要</label>
-    <textarea
-      id="summary" name="summary"
-      class="admin-textarea"
-      rows="3"
-      placeholder="可选。留空将自动截取正文前若干字。"
-    >{{ article.summary if is_edit else '' }}</textarea>
-  </div>
-
-  <div class="admin-section">分类 · 标签 · 专题</div>
-
-  <div class="form-row">
-    <div class="form-group">
-      <label for="category">分类</label>
-      <select id="category" name="category" class="admin-select" style="width:100%">
-        <option value="">— 无分类 —</option>
-        {% for cat in (categories or []) %}
-        <option value="{{ cat.name }}"
-          {% if is_edit and article.category and cat == article.category %}selected{% endif %}>
-          {{ cat.name }}
-        </option>
-        {% endfor %}
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label for="series">所属专题</label>
-      <select id="series" name="series" class="admin-select" style="width:100%">
-        <option value="">— 无专题 —</option>
-        {% for s in (series_list or []) %}
-        <option value="{{ s.id }}"
-          {% if is_edit and article.series_id == s.id %}selected{% endif %}>
-          {{ s.title }}
-        </option>
-        {% endfor %}
-      </select>
-    </div>
-  </div>
-
-  <div class="form-group">
-    <label for="tags-input">标签</label>
-    <input
-      id="tags-input" name="tags" type="text"
-      class="admin-input"
-      style="width:100%"
-      value="{{ article.tags | map(attribute='name') | join(', ') if (is_edit and article.tags) else '' }}"
-      placeholder="用逗号分隔，如：Python, Flask, 教程"
-      list="tag-suggestions"
-    />
-    <datalist id="tag-suggestions">
-      {% for tag in (all_tags or []) %}
-      <option value="{{ tag.name }}">
-      {% endfor %}
-    </datalist>
-    <span class="form-hint">多个标签用英文逗号分隔</span>
-  </div>
-
-  <div class="admin-section">外观主题</div>
-
-  <div class="form-group">
-    <label for="theme">页面主题</label>
-    <select id="theme" name="theme" class="admin-select" style="width:100%">
-      <option value="">— 默认风格 —</option>
-      <option value="intelligent_investor"
-        {% if is_edit and article.theme == 'intelligent_investor' %}selected{% endif %}>
-        聪明的投资者 · 棕金风格
-      </option>
-    </select>
-    <span class="form-hint">选择后该文章将使用特定主题渲染，留空使用默认样式</span>
-  </div>
-
-  <div class="admin-section">正文（Markdown）</div>
-
-  <div class="form-group">
-    <div class="editor-toolbar">
-      <span>Markdown</span>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="insertMd('**', '**')"><b>B</b></button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="insertMd('*', '*')"><i>I</i></button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="insertMd('[', '](url)')">链接</button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="insertMd('![alt](', ')')">图片</button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="insertMd('\n```\n', '\n```\n')">代码块</button>
-      <span style="flex:1"></span>
-      <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0">
-        上传 .md 文件
-        <input type="file" id="md-upload" accept=".md,.markdown,text/markdown"
-               style="display:none" onchange="loadMdFile(this)">
-      </label>
-    </div>
-
-    <div class="editor-container">
-      <textarea id="body" name="body" style="display:none">{{ article.content if is_edit else '' }}</textarea>
-    </div>
-  </div>
-
-  <div class="admin-section">发布设置</div>
-
-  <div class="flex flex-wrap gap" style="margin-bottom:1.25rem">
-    <label class="toggle-switch">
-      <input type="checkbox" name="published" value="1"
-        {% if is_edit and article.is_published %}checked{% endif %}>
-      <span>已发布</span>
-    </label>
-
-    <label class="toggle-switch">
-      <input type="checkbox" name="featured" value="1"
-        {% if is_edit and article.is_recommended %}checked{% endif %}>
-      <span>推荐到首页</span>
-    </label>
-  </div>
-
-  <div class="flex gap" style="margin-top:1.5rem">
-    <button type="submit" name="action" value="publish" class="btn btn-primary">
-      {{ '保存更改' if is_edit else '发布文章' }}
-    </button>
-    <button type="submit" name="action" value="draft" class="btn btn-secondary">
-      存为草稿
-    </button>
-    <a href="{{ url_for('admin.articles') }}" class="btn btn-secondary">取消</a>
-  </div>
-
-</form>
-{% endblock %}
-
-{% block extra_js %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script>
-(function () {
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-  const editor = CodeMirror.fromTextArea(document.getElementById('body'), {
-    mode: 'markdown',
-    theme: prefersDark ? 'nord' : 'default',
-    lineNumbers: true,
-    lineWrapping: true,
-    autofocus: false,
-    extraKeys: {
-      'Enter': 'newlineAndIndentContinueMarkdownList',
-    }
-  });
-
-  document.getElementById('article-form').addEventListener('submit', function () {
-    editor.save();
-  });
-
-  window.insertMd = function (before, after) {
-    const sel = editor.getSelection();
-    editor.replaceSelection(before + (sel || 'text') + after);
-    editor.focus();
-  };
-
-  window.autoSlug = function (title) {
-    const slugField = document.getElementById('slug');
-    if (slugField.dataset.manual) return;
-    slugField.value = title
-      .toLowerCase()
-      .trim()
-      .replace(/[\s_]+/g, '-')
-      .replace(/[^\w\u4e00-\u9fff-]/g, '')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '');
-  };
-  document.getElementById('slug').addEventListener('input', function () {
-    this.dataset.manual = '1';
-  });
-
-  window.loadMdFile = function (input) {
-    const file = input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function (e) {
-      editor.setValue(e.target.result);
-    };
-    reader.readAsText(file, 'UTF-8');
-    input.value = '';
-  };
-})();
-</script>
-{% endblock %}
+</details>
+</div>
+<div id="jobs"></div>
+<div id="panes">
+<textarea id="source" spellcheck="false" aria-label="Markdown 正文" placeholder="在这里写 Markdown，粘贴文字或拖入 .md 文件…"></textarea>
+<article id="preview" tabindex="0"><h1></h1><div class="prose markdown"></div></article>
+</div>
+<div id="toolbar" aria-label="插入与编辑">
+<button data-format="heading">标题</button><button data-format="list">列表</button><button data-format="quote">引用</button>
+<button data-format="link">链接</button><button id="image">图片</button><button data-format="table">表格</button>
+<button data-format="code">代码</button><button data-format="inline">行内公式</button><button data-format="block">独立公式</button>
+<button id="find">查找</button><button id="undo">撤销</button><button id="redo">重做</button>
+</div>
+</main>
+<input type="file" id="md" hidden accept=".md">
+<input type="file" id="photo" hidden accept="image/png,image/jpeg,image/gif,image/webp">
+<dialog id="actions"><button class="close">关闭</button><h2>写作选项</h2>
+<button id="import">从文件更新</button><button id="export">导出 Markdown</button>
+<button id="public-export">导出公开版本</button><button id="backup">下载本机副本</button>
+<button id="history">历史版本</button><button id="retry">重新同步</button>
+<button id="publish-mobile" class="primary"></button>
+<p>只同步草稿。发布前请先保存并检查预览。</p>
+<div id="versions"></div></dialog>
+<dialog id="compare"><button class="close">稍后处理</button><h2></h2>
+<p id="difference"></p><div class="diffs"><pre></pre><pre></pre></div>
+<button id="accept"></button><button id="merge">手动合并</button>
+<button id="copy">另存为新草稿</button><button id="download">下载本机副本</button></dialog>
+<script type="application/json" id="initial">{{ initial|tojson }}</script>
+<script defer src="/static/js/editor.js"></script>
+</body></html>

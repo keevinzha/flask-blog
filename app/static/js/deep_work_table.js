@@ -90,7 +90,7 @@ function dwRenderStats(weeks) {
   const elBt    = document.getElementById('stat-bt');
 
   if (elTotal) elTotal.textContent = allSessions.length;
-  if (elMonth) elMonth.textContent = weeks.slice(-4).flatMap(w => w.sessions).length;
+  if (elMonth) elMonth.textContent = allSessions.filter(s=>s.month===new Date().getMonth()+1).length;
   if (elWeek)  elWeek.textContent  = weeks[weeks.length-1].sessions.length;
 
   if (elBt) {

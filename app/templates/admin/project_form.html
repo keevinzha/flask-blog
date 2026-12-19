@@ -3,29 +3,23 @@
 {% set page_title = ('编辑项目' if is_edit else '添加项目') %}
 {% block title %}{{ page_title }} – {{ site_title }}{% endblock %}
 {% block header_title %}{{ page_title }}{% endblock %}
-{% block toc %}{% endblock %}
-{% block show_toc_icon %}{% endblock %}
-
+{% block breadcrumb %}<a href="{{ url_for('admin.projects') }}">← 项目管理</a>{% endblock %}
 {% block content %}
-<div style="font-size:var(--font-size-smaller);margin-bottom:1.25rem;opacity:.7">
-  <a href="{{ url_for('admin.projects') }}">项目管理</a> / <span>{{ page_title }}</span>
-</div>
-
 <form method="post" class="admin-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
   <div class="form-group">
-    <label>项目名 *</label>
-    <input name="title" type="text" class="admin-input" style="width:100%"
+    <label for="title">项目名 *</label>
+    <input id="title" name="title" type="text" class="admin-input"
            value="{{ project.title if is_edit else '' }}" required>
   </div>
   <div class="form-group">
-    <label>描述</label>
-    <textarea name="description" class="admin-textarea" rows="4">{{ project.description if is_edit else '' }}</textarea>
+    <label for="description">描述</label>
+    <textarea id="description" name="description" class="admin-textarea" rows="4">{{ project.description if is_edit else '' }}</textarea>
   </div>
   <div class="form-group">
-    <label>链接</label>
-    <input name="url" type="text" class="admin-input" style="width:100%"
+    <label for="url">链接</label>
+    <input id="url" name="url" type="text" class="admin-input"
            value="{{ project.url if is_edit else '' }}">
   </div>
   <div class="flex flex-wrap gap" style="margin-bottom:1rem">

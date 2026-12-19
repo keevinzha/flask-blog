@@ -1,0 +1,100 @@
+from collections import Counter, defaultdict
+from flask import render_template, request
+
+from app import db
+from app.catalog import SECTIONS, TOOLS, feed, public, shelf, notes
+from app.models import Book, Project
+from app.views.main import main
+
+
+@main.get("/")
+def index():
+    latest = {k: feed(k).first() for k in SECTIONS}
+    return render_template(
+        "home.html",
+        latest=latest,
+        recent=feed().limit(6).all(),
+        books=shelf().limit(4).all(),
+        projects=Project.query.filter_by(is_active=True)
+        .order_by(Project.id)
+        .limit(3)
+        .all(),
+    )
+
+
+@main.get("/tech", defaults={"section": "tech"})
+@main.get("/invest", defaults={"section": "invest"})
+@main.get("/reading", defaults={"section": "reading"})
+def section_page(section):
+    rows = feed(section).all()
+    groups = Counter(a.topic for a in rows if a.topic)
+    priority = ["数学基础", "机器学习", "医学影像", "论文阅读", "编程开发", "折腾记录"]
+    groups = dict(
+        sorted(
+            groups.items(),
+            key=lambda item: (
+                priority.index(item[0]) if item[0] in priority else len(priority)
+            ),
+        )
+    )
+    cats = Counter(a.category for a in rows if a.category)
+    tags = Counter(t for a in rows for t in a.tags)
+    series = defaultdict(list)
+    for a in rows:
+        if a.series:
+            series[a.series].append(a)
+    topic, category, tag = (request.args.get(k) for k in ("topic", "category", "tag"))
+    filtered = [
+        a
+        for a in rows
+        if (not topic or a.topic == topic)
+        and (not category or a.category and a.category.slug == category)
+        and (not tag or any(t.slug == tag for t in a.tags))
+    ]
+    return render_template(
+        "section.html",
+        active=section,
+        posts=filtered,
+        groups=groups,
+        cats=cats,
+        tags=tags,
+        series=series,
+        filtered=bool(topic or category or tag),
+        books=shelf().all() if section == "reading" else [],
+    )
+
+
+@main.get("/archive")
+def archive():
+    section = request.args.get("section")
+    months = defaultdict(list)
+    for a in feed(section):
+        months[a.created_at.strftime("%Y 年 %m 月")].append(a)
+    return render_template("archive.html", active="archive", months=months)
+
+
+@main.get("/books")
+def read_books():
+    status = request.args.get("status", "read")
+    books = shelf(status).all() if status in ("read", "reading", "all") else []
+    return render_template(
+        "read_books.html", active="reading", books=books, status=status
+    )
+
+
+@main.get("/books/<int:book_id>")
+def book(book_id):
+    b = db.get_or_404(Book, book_id)
+    return render_template("book.html", active="reading", book=b, posts=notes(b))
+
+
+@main.get("/playground")
+def playground():
+    return render_template(
+        "playground.html",
+        active="playground",
+        tools=[
+            (t, public().filter_by(slug=t.get("related")).first())
+            for t in sorted(TOOLS, key=lambda item: item["order"])
+        ],
+    )

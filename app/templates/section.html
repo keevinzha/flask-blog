@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% from 'components.html' import shelf,icon %}
+{% block title %}{{ sections[active][0] }} · 猫窝{% endblock %}
+{% block content %}
+<header class="intro">{{ icon(active) }}<h1>{{ sections[active][0] }}</h1><p>{{ sections[active][1] }}</p></header>
+{% if active=='reading' and not filtered %}
+{% if books %}<h2>正在读</h2>{{ shelf(books,'reading') }}{% endif %}
+<a class="more" href="/books">我的书架 →</a>
+{% elif active=='invest' and series and not filtered %}
+<h2>专题</h2>
+{% for s,chapters in series.items() %}
+<a class="feature" href="{{ url_for('blog.series',slug=s.slug) }}"><strong>{{ s.title }} →</strong><span>{{ chapters|length }} 篇 · 最近发布于 {{ chapters[0].created_at.date() }}</span></a>
+{% endfor %}
+{% endif %}
+{% if active!='tech' %}<h2>{{ '读书随笔' if active=='reading' else '最新文章' }}</h2>{% endif %}
+<nav class="pills" aria-label="分组">
+<a href="/{{ active }}" {{ 'aria-current=true' if not filtered }}>全部</a>
+{% for name,n in groups.items() %}<a href="{{ url_for('main.section_page',section=active,topic=name) }}" {{ 'aria-current=true' if request.args.topic==name }}>{{ name }} <small>{{ n }}</small></a>{% endfor %}
+</nav>
+{% if cats or tags %}
+<details class="filters" {% if request.args.category or request.args.tag %}open{% endif %}><summary>分类与标签</summary>
+<div class="pills">
+{% for c,n in cats.items() %}<a href="{{ url_for('main.section_page',section=active,category=c.slug) }}" {{ 'aria-current=true' if request.args.category==c.slug }}>{{ c.name }} · {{ n }}</a>{% endfor %}
+{% for t,n in tags.items() %}<a href="{{ url_for('main.section_page',section=active,tag=t.slug) }}" {{ 'aria-current=true' if request.args.tag==t.slug }}>#{{ t.name }} · {{ n }}</a>{% endfor %}
+</div></details>{% endif %}
+{% if filtered %}<a class="more" href="/{{ active }}">清除筛选 ×</a>{% endif %}
+{% for a in posts %}
+<article class="listing" data-id="{{ a.id }}">
+<time>{{ a.created_at.date() }}</time>
+<div><h2><a href="{{ url_for('blog.article_detail',slug=a.slug) }}">{{ a.title }}</a></h2>
+{% if a.summary %}<p>{{ a.summary | striptags }}</p>{% endif %}
+{% for t in a.tags[:4] %}<a class="tag" href="{{ url_for('main.section_page',section=active,tag=t.slug) }}">#{{ t.name }}</a>{% endfor %}</div>
+</article>
+{% else %}<p>没有符合条件的文章。</p>{% endfor %}
+{% endblock %}

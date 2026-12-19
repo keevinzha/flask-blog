@@ -1,18 +1,24 @@
-(function() {
-  var root = document.documentElement;
-  var stored = localStorage.getItem('theme');
-  if (stored) {
-    root.setAttribute('data-theme', stored);
-  } else {
-    // 未手动设置时，根据系统偏好初始化 data-theme，确保图标正确显示
-    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+(function () {
+  const root = document.documentElement;
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  function apply(theme) {
+    if (theme !== 'dark' && theme !== 'light') theme = system.matches ? 'dark' : 'light';
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme;
   }
-
-  window.toggleTheme = function() {
-    var current = root.getAttribute('data-theme');
-    var next = current === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    localStorage.setItem('theme', next);
+  function restore() {
+    let preference;
+    try { preference = localStorage.getItem('theme'); } catch {}
+    apply(preference);
+  }
+  restore();
+  system.addEventListener('change', restore);
+  window.addEventListener('storage', event => {
+    if (event.key === 'theme' || event.key === null) restore();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
+  window.toggleTheme = function () {
+    apply(root.dataset.theme === 'dark' ? 'light' : 'dark');
+    try { localStorage.setItem('theme', root.dataset.theme); } catch {}
   };
 })();

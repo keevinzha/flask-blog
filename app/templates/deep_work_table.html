@@ -14,6 +14,8 @@
 {% endblock %}
 
 {% block content %}
+<a href="/playground">← Playground</a>
+{% if related %} · <a href="{{ url_for('blog.article_detail',slug=related.slug) }}">{{ related.title }}</a>{% endif %}
 <header class="page-header">
   <div>
     <h1>深度工作</h1>
@@ -57,17 +59,17 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<script src="/assets/rough.js"></script>
 <script>
 const DEEP_WORK_WEEKS = {{ weeks_json | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/deep_work_table.js') }}"></script>
+<script src="{{ url_for('static', filename='js/deep_work_table.js', v='20261219') }}"></script>
 <script>
-dwRenderFront(DEEP_WORK_WEEKS);
+dwRenderFront(DEEP_WORK_WEEKS.slice(-4));
 dwRenderStats(DEEP_WORK_WEEKS);
 dwRenderLegend();
 dwOnThemeChange(() => {
-  dwRenderFront(DEEP_WORK_WEEKS);
+  dwRenderFront(DEEP_WORK_WEEKS.slice(-4));
   dwRenderLegend();
 });
 </script>
