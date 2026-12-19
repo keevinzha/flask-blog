@@ -21,7 +21,7 @@
   <script defer src="{{ url_for('static', filename='js/fuse.min.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/search.js') }}"></script>
 
-  <link rel="stylesheet" href="/static/css/journal.css">
+  <link rel="stylesheet" href="/static/css/journal.css?v=20261219y">
   {% if post %}<link rel="canonical" href="https://keevinzha.com{{ url_for('blog.article_detail',slug=post.slug) }}">
   {% include '_math.html' %}{% endif %}
 </head>

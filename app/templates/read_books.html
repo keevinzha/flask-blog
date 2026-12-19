@@ -5,8 +5,31 @@
 <a href="/reading">← 阅读</a>
 <h1>我的书架</h1>
 <nav class="pills" aria-label="书籍状态">
-{% for key,title in [('read','已读'),('reading','在读'),('all','全部')] %}
-<a href="/books?status={{ key }}" {{ 'aria-current=true' if status==key }}>{{ title }}</a>{% endfor %}
+{% for key,title in [('read','已读完'),('reading','在读'),('all','全部')] %}
+  <a href="{{ url_for('main.read_books',status=key,year=selected if key!='reading' else none) }}" {{ 'aria-current=true' if status==key }}>{{ title }}</a>
+{% endfor %}
 </nav>
-{% if books %}{{ shelf(books,status) }}{% else %}<a href="/books?status=all">清除筛选</a>{% endif %}
+{% if years|length > 1 or selected %}
+<nav class="pills" aria-label="读完年份">
+  <a href="{{ url_for('main.read_books',status=status) }}" {{ 'aria-current=true' if not selected }}>全部年份</a>
+  {% for year in years %}
+  <a href="{{ url_for('main.read_books',status=status,year=year) }}" {{ 'aria-current=true' if selected==year }}>{{ year }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% for key,books in groups.items() %}
+  {% set label = '在读' if key=='reading' else (key ~ ' 年' if key else '年份未记录') %}
+  {% set fold = key and key!='reading' and key!=current_year and not selected %}
+  {% if fold %}
+  <details class="shelf-group" id="year-{{ key }}" {% if expanded==key %}open{% endif %}>
+    <summary class="shelf-heading">{{ label }} <small>{{ books|length }} 本</small></summary>
+  {% else %}
+  <section class="shelf-group" id="year-{{ key or 'unknown' }}">
+    <h2 class="shelf-heading">{{ label }} <small>{{ books|length }} 本</small></h2>
+  {% endif %}
+    {{ shelf(books,status,year=selected) }}
+  {% if fold %}</details>{% else %}</section>{% endif %}
+{% else %}
+  <p>没有符合条件的书籍。<a href="/books?status=all">清除筛选</a></p>
+{% endfor %}
 {% endblock %}

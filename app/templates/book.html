@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}{{ book.title }} · 我的书架 · 猫窝{% endblock %}
 {% block content %}
-<a href="{{ url_for('main.read_books',status=request.args.get('status','all')) }}">← 返回书架</a>
+<a href="{{ back }}">← 返回书架</a>
 <div class="volume">{% if book.cover %}<img src="{{ book.cover }}" alt="{{ book.title }}封面">{% endif %}
-<div><h1>{{ book.title }}</h1><p>{{ book.author or '' }} · {{ '在读' if book.is_reading else '已读' }}</p>
+<div><h1>{{ book.title }}</h1><p>{% if book.author %}{{ book.author }} · {% endif %}{% if book.is_reading %}在读{% elif book.finished_year %}{{ book.finished_year }} 年读完{% else %}已读完{% endif %}</p>
 {% if book.url %}<a href="{{ book.url }}" target="_blank" rel="noopener">图书信息 ↗</a>{% endif %}</div></div>
 <h2>相关文章</h2>
 {% for a in posts %}<p><a href="{{ url_for('blog.article_detail',slug=a.slug) }}">{{ sections.get(a.section,['待分类'])[0] }} · {% if a.series_order %}第 {{ a.series_order }} 章 · {% endif %}{{ a.title }}</a></p>

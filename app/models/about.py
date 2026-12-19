@@ -20,6 +20,7 @@ class Book(db.Model):
     note_article_id = db.Column(db.Integer, db.ForeignKey('articles.id'), nullable=True)
     note_article = db.relationship('Article', backref='book', foreign_keys=[note_article_id])
     is_reading = db.Column(db.Boolean, default=True)
+    finished_year = db.Column(db.SmallInteger, nullable=True)
     created_at = db.Column(db.DateTime, default=db.func.now())
 
 

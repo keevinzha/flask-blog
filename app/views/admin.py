@@ -11,7 +11,7 @@ from datetime import date
 from flask import abort, Blueprint, render_template, redirect, url_for, request, flash, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from app import db, cache
-from app.catalog import CAT_MARKS, DEFAULT_INTROS, INTRO_LIMIT
+from app.catalog import CAT_MARKS, DEFAULT_INTROS, INTRO_LIMIT, reading_year
 from app.models.homepage import HomepageCopy
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import defer, selectinload
@@ -465,37 +465,65 @@ def book_search():
                                          if k in fields}} for item in items])
 
 
-@admin.route('/books/new', methods=['GET', 'POST'])
-@login_required
-def book_new():
-    if request.method == 'POST':
-        book = Book(
-            title=request.form.get('title', '').strip(),
-            author=request.form.get('author', '').strip(),
-            cover=request.form.get('cover', '').strip() or None,
-            url=request.form.get('url', '').strip() or None,
-            is_reading=bool(request.form.get('is_reading')),
-        )
-        db.session.add(book)
-        db.session.commit()
-        flash('书籍已添加', 'success')
-        return redirect(url_for('admin.books'))
-    return render_template('admin/book_form.html', book=None)
+def _set_book_status(book):
+    # The checkbox sends "1" before the hidden "0" when checked.
+    status = request.form.get('is_reading', '1' if not book.id else '0')
+    if status not in ('0', '1'):
+        abort(400)
+    if status == '1':
+        book.is_reading = True
+        book.finished_year = None
+        return
 
-@admin.route('/books/<int:book_id>/edit', methods=['GET', 'POST'])
+    current = reading_year()
+    year = request.form.get('finished_year', '').strip()
+    if year:
+        if not (len(year) == 4 and year.isdecimal() and 1000 <= int(year) <= current):
+            abort(400, description=f'读完年份应在 1000 到 {current} 年之间。')
+        book.finished_year = int(year)
+    elif book.is_reading or not book.id:
+        book.finished_year = current
+    book.is_reading = False
+
+
+@admin.post('/books/<int:book_id>/status')
 @login_required
-def book_edit(book_id):
-    book = Book.query.get_or_404(book_id)
+def book_status(book_id):
+    book = db.get_or_404(Book, book_id)
+    if 'is_reading' not in request.form:
+        abort(400)
+    _set_book_status(book)
+    db.session.commit()
+    return redirect(url_for('admin.books', _anchor=f'book-{book.id}'))
+
+
+def _book_form(book):
     if request.method == 'POST':
+        is_new = book.id is None
+        _set_book_status(book)
         book.title = request.form.get('title', '').strip()
         book.author = request.form.get('author', '').strip()
         book.cover = request.form.get('cover', '').strip() or None
         book.url = request.form.get('url', '').strip() or None
-        book.is_reading = bool(request.form.get('is_reading'))
+        if is_new:
+            db.session.add(book)
         db.session.commit()
-        flash('书籍已更新', 'success')
+        flash('书籍已添加' if is_new else '书籍已更新', 'success')
         return redirect(url_for('admin.books'))
-    return render_template('admin/book_form.html', book=book)
+    return render_template('admin/book_form.html', book=book, current_year=reading_year())
+
+
+@admin.route('/books/new', methods=['GET', 'POST'])
+@login_required
+def book_new():
+    return _book_form(Book(is_reading=True))
+
+
+@admin.route('/books/<int:book_id>/edit', methods=['GET', 'POST'])
+@login_required
+def book_edit(book_id):
+    return _book_form(db.get_or_404(Book, book_id))
+
 
 @admin.route('/books/<int:book_id>/delete', methods=['POST'])
 @login_required

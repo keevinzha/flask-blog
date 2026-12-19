@@ -1,18 +1,27 @@
 {% extends "admin/admin_base.html" %}
+{% from 'admin/_book_status.html' import book_status %}
 {% block title %}书籍管理 – {{ site_title }}{% endblock %}
 {% block header_title %}书籍管理{% endblock %}
 {% block actions %}<a href="{{ url_for('admin.book_new') }}" class="btn btn-primary">添加书籍</a>{% endblock %}
 {% block content %}
-<table class="admin-table">
+<p class="form-hint">切换状态会立即保存。已读完自动记录今年，切回在读会清空年份。往年读完的书可在「编辑」中修改年份。</p>
+<table class="admin-table book-list">
   <thead>
-    <tr><th>书名</th><th>作者</th><th>状态</th><th>操作</th></tr>
+    <tr><th>书名</th><th>作者</th><th>状态</th><th>读完年份</th><th>操作</th></tr>
   </thead>
   <tbody>
     {% for book in books %}
-    <tr>
+    <tr id="book-{{ book.id }}">
       <td data-label="书名">{{ book.title }}</td>
       <td data-label="作者">{{ book.author or '—' }}</td>
-      <td data-label="状态">{% if book.is_reading %}<span class="badge badge-published">在读</span>{% else %}<span class="badge badge-draft">已读</span>{% endif %}</td>
+      <td data-label="状态" class="col-status">
+        <form method="post" action="{{ url_for('admin.book_status', book_id=book.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {{ book_status(book) }}
+          <noscript><button class="btn btn-secondary btn-sm">保存状态</button></noscript>
+        </form>
+      </td>
+      <td data-label="读完年份" class="col-date">{{ book.finished_year or '—' }}</td>
       <td>
         <a href="{{ url_for('admin.book_edit', book_id=book.id) }}" class="btn btn-secondary btn-sm">编辑</a>
         <form method="post" action="{{ url_for('admin.book_delete', book_id=book.id) }}" style="display:inline" onsubmit="return confirm('确认删除？')">
@@ -22,8 +31,9 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="empty">暂无书籍</td></tr>
+    <tr><td colspan="5" class="empty">暂无书籍</td></tr>
     {% endfor %}
   </tbody>
 </table>
 {% endblock %}
+{% block extra_js %}<script src="/static/js/book_status.js?v=1"></script>{% endblock %}

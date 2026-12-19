@@ -1,0 +1,9 @@
+{% macro book_status(book) %}
+<label class="book-switch">
+  <span>在读</span>
+  <input type="checkbox" role="switch" name="is_reading" value="1"
+         aria-label="{{ book.title or '新书' }}在读" {% if book.is_reading %}checked{% endif %}>
+  <span>已读完</span>
+</label>
+<input type="hidden" name="is_reading" value="0">
+{% endmacro %}

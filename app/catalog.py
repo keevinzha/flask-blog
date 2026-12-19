@@ -1,5 +1,8 @@
 """Shared public queries. Book notes are never a second publication channel."""
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from sqlalchemy import and_
 from sqlalchemy.orm import selectinload, joinedload, defer
 from app.models import Article, Book, Category, Series, Tag
@@ -92,6 +95,10 @@ def indexes(section=None):
         model.query.filter(model.articles.any(and_(*criteria))).order_by(model.id).all()
         for model in (Category, Tag, Series)
     ]
+
+
+def reading_year():
+    return datetime.now(ZoneInfo("Asia/Shanghai")).year
 
 
 def shelf(status="reading"):

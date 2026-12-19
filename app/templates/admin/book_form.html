@@ -1,4 +1,5 @@
 {% extends "admin/admin_base.html" %}
+{% from 'admin/_book_status.html' import book_status %}
 {% set is_edit = book is not none and book.id %}
 {% set page_title = ('编辑书籍' if is_edit else '添加书籍') %}
 {% block title %}{{ page_title }} – {{ site_title }}{% endblock %}
@@ -35,15 +36,16 @@
            value="{{ book.url if is_edit else '' }}">
   </div>
 
-  <div class="flex flex-wrap gap" style="margin-bottom:1rem">
-    <label class="toggle-switch">
-      <input type="checkbox" name="is_reading" value="1"
-        {% if not is_edit or book.is_reading %}checked{% endif %}>
-      <span>正在读</span>
-    </label>
+  {{ book_status(book) }}
+  <div class="form-group" id="finish-year">
+    <label for="finished_year">读完年份</label>
+    <input id="finished_year" name="finished_year" type="number" class="admin-input"
+           min="1000" max="{{ current_year }}" inputmode="numeric"
+           value="{{ book.finished_year or '' }}" placeholder="{{ current_year }}">
+    <small class="form-hint">切换到已读完时默认记录今年，也可以填写往年。</small>
   </div>
 
-<p>请在文章编辑器的「文章属性 → 关联书籍」维护笔记。发布后，书架会自动显示关联文章。</p>
+  <p>请在文章编辑器的「文章属性 → 关联书籍」维护笔记。发布后，书架会自动显示关联文章。</p>
 
   <div class="flex gap">
     <button type="submit" class="btn btn-primary">{{ '保存' if is_edit else '添加' }}</button>
@@ -53,5 +55,6 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="/static/js/book_status.js?v=1"></script>
 <script src="{{ url_for('static', filename='js/book_search.js', v='20261219b') }}"></script>
 {% endblock %}

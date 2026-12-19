@@ -1,5 +1,5 @@
 from collections import Counter, defaultdict
-from flask import Response, abort, render_template, request
+from flask import Response, abort, render_template, request, url_for
 
 from app import db
 from app.catalog import (
@@ -9,6 +9,7 @@ from app.catalog import (
     feed,
     introductions,
     public,
+    reading_year,
     shelf,
     notes,
 )
@@ -88,15 +89,37 @@ def archive():
 def read_books():
     status = request.args.get("status", "read")
     books = shelf(status).all() if status in ("read", "reading", "all") else []
+    groups = defaultdict(list)
+    for book in books:
+        key = "reading" if book.is_reading else book.finished_year
+        groups[key].append(book)
+    years = sorted((key for key in groups if isinstance(key, int)), reverse=True)
+    selected = request.args.get("year", type=int)
+    keys = [selected] if selected else ["reading", *years, None]
     return render_template(
-        "read_books.html", active="reading", books=books, status=status
+        "read_books.html",
+        active="reading",
+        groups={key: groups[key] for key in keys if key in groups},
+        status=status,
+        years=years,
+        selected=selected,
+        current_year=reading_year(),
+        expanded=request.args.get("expand", type=int),
     )
 
 
 @main.get("/books/<int:book_id>")
 def book(book_id):
     b = db.get_or_404(Book, book_id)
-    return render_template("book.html", active="reading", book=b, posts=notes(b))
+    selected = request.args.get("year", type=int)
+    back = url_for(
+        "main.read_books",
+        status=request.args.get("status", "all"),
+        year=selected,
+        expand=b.finished_year if not selected else None,
+        _anchor=f"year-{b.finished_year}" if b.finished_year else None,
+    )
+    return render_template("book.html", active="reading", book=b, posts=notes(b), back=back)
 
 
 @main.get("/playground")

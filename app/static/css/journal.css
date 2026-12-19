@@ -166,3 +166,18 @@ summary {cursor:pointer}
 .journal .prose .math-fallback,.workspace .math-fallback {color:var(--reading);border-bottom:2px dotted currentColor;white-space:pre-wrap}
 
 @media(max-width:960px){.journal .theme-toggle{margin-left:auto}.journal .menu-button{margin-left:0}}
+
+/* Reading history */
+.shelf-group {margin-top:26px;scroll-margin-top:24px}
+.journal .shelf-heading {
+  display:flex;align-items:baseline;gap:12px;list-style:none;
+  margin:0;padding:5px 0 10px;border-bottom:1px solid var(--line);
+  color:var(--reading);font-size:1.32rem;font-weight:650;line-height:1.4
+}
+.shelf-heading small {font-size:14px;color:var(--muted);font-weight:400}
+.shelf-heading::-webkit-details-marker {display:none}
+summary.shelf-heading::after {
+  content:"";margin:0 6px 0 auto;align-self:center;width:8px;height:8px;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)
+}
+details[open]>summary.shelf-heading::after {transform:rotate(45deg)}

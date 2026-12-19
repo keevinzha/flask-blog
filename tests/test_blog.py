@@ -595,3 +595,73 @@ def test_head_does_not_record_reader(app):
     assert client.get("/blog/probe").status_code == 200
     with app.app_context():
         assert Article.query.one().view_count == 11
+
+
+def test_book_status_and_finished_year(app):
+    from app.catalog import reading_year
+
+    current = reading_year()
+    admin = browser(app)
+    url = "/admin/books/1/status"
+    assert app.test_client().post(url, data={"is_reading": "0"}).status_code == 302
+    assert admin.post(url, data={"is_reading": "bad"}).status_code == 400
+    assert admin.post("/admin/books/new", data={"title": "新书"}).status_code == 302
+    with app.app_context():
+        assert all(b.is_reading and b.finished_year is None for b in Book.query)
+
+    assert admin.post(url, data={"is_reading": "0"}).status_code == 302
+    with app.app_context():
+        book = db.session.get(Book, 1)
+        assert not book.is_reading and book.finished_year == current
+    edit = "/admin/books/1/edit"
+    form = {"title": "无封面", "is_reading": "0"}
+    for bad in ("20x5", "99", str(current + 1)):
+        assert admin.post(edit, data=form | {"finished_year": bad}).status_code == 400
+    assert admin.post(edit, data=form | {"finished_year": current - 1}).status_code == 302
+    assert admin.post(edit, data=form | {"author": "作者"}).status_code == 302
+    assert admin.post(url, data={"is_reading": "0"}).status_code == 302
+    with app.app_context():
+        book = db.session.get(Book, 1)
+        assert book.finished_year == current - 1 and book.author == "作者"
+    assert admin.post(url, data={"is_reading": ["1", "0"]}).status_code == 302
+    with app.app_context():
+        book = db.session.get(Book, 1)
+        assert book.is_reading and book.finished_year is None
+
+
+def test_shelf_groups_and_filters(app):
+    from bs4 import BeautifulSoup
+    from app.catalog import reading_year
+
+    current = reading_year()
+    prev = current - 1
+    admin = browser(app)
+    for title, year in (("今年读完", ""), ("往年读完", prev), ("更早读完", prev - 1)):
+        data = dict(title=title, is_reading="0", finished_year=year)
+        assert admin.post("/admin/books/new", data=data).status_code == 302
+    guest = app.test_client()
+
+    def page(path):
+        response = guest.get(path)
+        assert response.status_code == 200
+        return BeautifulSoup(response.text, "html.parser")
+
+    shelf = page("/books")
+    assert "无封面" not in shelf.text
+    assert "今年读完" in shelf.select_one(f"section#year-{current}").text
+    assert [d["id"] for d in shelf.select("details.shelf-group")] == [
+        f"year-{prev}", f"year-{prev - 1}"
+    ]
+    assert not shelf.select("details.shelf-group[open]")
+    assert len(page("/books?status=all").select(".cover-link")) == 4
+    assert len(page("/books?status=reading").select(".cover-link")) == 1
+    past = shelf.select_one(f"#year-{prev} .cover-link")
+    detail = page(past["href"])
+    assert f"{prev} 年读完" in detail.text
+    back = detail.find("a", string="← 返回书架")["href"]
+    assert page(back).select_one(f"details#year-{prev}[open]")
+    filtered = page(f"/books?status=all&year={prev}")
+    assert len(filtered.select(".cover-link")) == 1
+    assert filtered.select_one(f"section#year-{prev}")
+    book = page(filtered.select_one(".cover-link")["href"])
+    assert f"year={prev}" in book.find("a", string="← 返回书架")["href"]

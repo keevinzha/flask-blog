@@ -54,7 +54,9 @@ gunicorn -w 2 -b 127.0.0.1:5187 run:app
 
 ## 数据迁移与回退
 
-已有 c382ba7f820d 的站点只需运行 `flask --app run db upgrade 28d137e65c4a`，新增 homepage_copy 表。尚未保存文案时沿用原始介绍。回退应用时保留该表，已保存数据会阻止降级删除。
+运行 `flask --app run db upgrade b72ae9016d43` 升级到书架版本。版本 b72ae9016d43 在 books 新增可空列 finished_year。新书默认为在读，切换到已读完时按北京时间记录当年，也可以在编辑页指定往年。切回在读会清空年份。迁移本身不猜测旧书年份，本站部署时单独将已确认的已读书目补为 2026 年。已保存年份时请保留该列，仅回退应用。
+
+版本 28d137e65c4a 新增 homepage_copy 表。尚未保存文案时沿用原始介绍。回退应用时保留该表，已保存数据会阻止降级删除。
 
 原库版本为 1ccea247d32d。新增结构版本 c382ba7f820d，含 articles.section、articles.topic、article_books、drafts、draft_revisions。公共读取源为 articles，草稿每次保存创建不可变历史。首次修改旧文时先留存原稿。app/classification.json 用作一次性原路径匹配清单，app/migration.py 校验书目、章节、内容与日期，不会修改原分类或根据标题重建 slug。
 
@@ -62,7 +64,7 @@ gunicorn -w 2 -b 127.0.0.1:5187 run:app
 
 ~~~sh
 flask --app run db current
-flask --app run db upgrade 28d137e65c4a
+flask --app run db upgrade b72ae9016d43
 flask --app run classify
 flask --app run classify --apply
 flask --app run classify

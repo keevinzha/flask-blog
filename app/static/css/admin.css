@@ -179,3 +179,28 @@
   #homepage-copy .gateways {grid-template-columns:1fr}
   #homepage-copy .gateway {padding:14px}
 }
+
+/* Reading status */
+.book-list tr {scroll-margin-top:30vh}
+.book-switch {display:inline-flex;align-items:center;gap:9px;white-space:nowrap;cursor:pointer;min-height:44px;color:var(--muted)}
+.book-switch input {
+  appearance:none;cursor:pointer;flex:none;display:grid;align-items:center;
+  width:46px;height:26px;padding:3px;border:0;border-radius:20px;margin:0;
+  background:var(--reading);box-sizing:border-box
+}
+.book-switch input::before {
+  content:"";width:20px;height:20px;background:var(--body-background);
+  border-radius:50%;transform:translateX(20px)
+}
+.book-switch input:checked {background:var(--invest)}
+.book-switch input:checked::before {transform:none}
+.book-switch:has(:checked) span:first-child {color:var(--invest);font-weight:650}
+.book-switch input:not(:checked)+span {color:var(--reading);font-weight:650}
+#finish-year {margin-top:16px}
+#finished_year {max-width:10rem}
+@media (prefers-reduced-motion:no-preference) {
+  .book-switch input::before {transition:transform .18s ease}
+}
+@media (max-width:800px) {
+  .book-list td[data-label="作者"] {flex-basis:100%}
+}
