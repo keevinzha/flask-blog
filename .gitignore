@@ -41,6 +41,9 @@ Thumbs.db
 # Uploads
 uploads/
 
+# Private comment exports used by migrate_comments.py
+/Comment_*.json
+
 # Static collected files
 staticfiles/
 
