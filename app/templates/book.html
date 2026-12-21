@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
+{% from 'components.html' import book_cover %}
 {% block title %}{{ book.title }} · 我的书架 · 猫窝{% endblock %}
 {% block content %}
 <a href="{{ back }}">← 返回书架</a>
-<div class="volume">{% if book.cover %}<img src="{{ book.cover }}" alt="{{ book.title }}封面">{% endif %}
+<div class="volume">{{ book_cover(book) }}
 <div><h1>{{ book.title }}</h1><p>{% if book.author %}{{ book.author }} · {% endif %}{% if book.is_reading %}在读{% elif book.finished_year %}{{ book.finished_year }} 年读完{% else %}已读完{% endif %}</p>
 {% if book.url %}<a href="{{ book.url }}" target="_blank" rel="noopener">图书信息 ↗</a>{% endif %}</div></div>
 <h2>相关文章</h2>

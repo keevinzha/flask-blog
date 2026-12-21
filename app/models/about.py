@@ -5,7 +5,26 @@
 @File ：about.py
 @IDE ：PyCharm
 """
+import re
+
 from app import db
+
+
+# Only these WeRead cover paths have matching small and large variants.
+_WEREAD_COVER = re.compile(
+    r"(https://(?:cdn\.weread\.qq\.com/weread|wfqqreader-1252317822\.image\.myqcloud\.com)"
+    r"/cover/\d+/[\w-]+/)(?:s|t9)_([\w-]+\.jpg)"
+)
+
+
+def cover_urls(url):
+    """Return the preferred image and a fallback, leaving custom URLs untouched."""
+    match = _WEREAD_COVER.fullmatch(url or "")
+    if not match:
+        return url, None
+    path, filename = match.groups()
+    return path + "t9_" + filename, path + "s_" + filename
+
 
 class Book(db.Model):
     __tablename__ = 'books'
@@ -22,6 +41,10 @@ class Book(db.Model):
     is_reading = db.Column(db.Boolean, default=True)
     finished_year = db.Column(db.SmallInteger, nullable=True)
     created_at = db.Column(db.DateTime, default=db.func.now())
+
+    @property
+    def cover_images(self):
+        return cover_urls(self.cover)
 
 
 class Project(db.Model):

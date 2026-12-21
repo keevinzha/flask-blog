@@ -37,7 +37,7 @@
     row.onclick = () => {
       title.value = info.title;
       document.getElementById('author').value = author;
-      document.getElementById('cover').value = cover || '';
+      document.getElementById('cover').value = info.imageLinks?.large || cover || '';
       document.getElementById('url').value = info.infoLink || '';
       choices.replaceChildren();
       status.textContent = '已填入图书信息，请核对后保存。';

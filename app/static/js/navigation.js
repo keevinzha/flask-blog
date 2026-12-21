@@ -13,8 +13,18 @@ document.addEventListener('keydown', e => {
 document.addEventListener('click', e=>{
   if (!e.target.closest('.bar') && menu.getAttribute('aria-expanded')==='true') toggleMenu(false);
 });
-document.querySelectorAll('.covers img').forEach(img => {
-  function fallback(){ img.hidden=true; img.nextElementSibling.hidden=false; }
-  img.onerror=fallback;
-  if(img.complete && !img.naturalWidth) fallback();
+document.querySelectorAll('.covers img, .volume img').forEach(img => {
+  function fallback() {
+    if (!img.complete || img.naturalWidth) return;
+    if (img.dataset.coverFallback) {
+      img.src = img.dataset.coverFallback;
+      delete img.dataset.coverFallback;
+      return;
+    }
+    img.hidden = true;
+    const paper = img.nextElementSibling;
+    if (paper?.classList.contains('paper')) paper.hidden = false;
+  }
+  img.onerror = fallback;
+  fallback();
 });

@@ -401,7 +401,8 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
                                 "title": "测试图书（第二版）",
                                 "authors": ["示例作者"],
                                 "imageLinks": {
-                                    "thumbnail": "https://cdn.weread.qq.com/test.jpg"
+                                    "thumbnail": "https://cdn.weread.qq.com/weread/cover/12/123/s_123.jpg",
+                                    "large": "https://cdn.weread.qq.com/weread/cover/12/123/t9_123.jpg",
                                 },
                                 "infoLink": "https://weread.qq.com/web/reader/test",
                             }
@@ -415,7 +416,7 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         expect(page.locator("#title")).to_have_value("测试图书（第二版）")
         expect(page.locator("#author")).to_have_value("示例作者")
         expect(page.locator("#cover")).to_have_value(
-            "https://cdn.weread.qq.com/test.jpg"
+            "https://cdn.weread.qq.com/weread/cover/12/123/t9_123.jpg"
         )
         expect(page.locator("#url")).to_have_value(
             "https://weread.qq.com/web/reader/test"
@@ -425,6 +426,29 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
         assert page.url.endswith("/admin/books/new")
         page.unroute(endpoint)
     print("desktop/mobile autofill, failed search, retry and selection passed")
+    large = "https://cdn.weread.qq.com/weread/cover/12/123/t9_123.jpg"
+    small = large.replace("/t9_", "/s_")
+    a.locator('button[type="submit"]').click()
+    a.wait_for_url(origin + "/admin/books")
+    a.route(large, lambda route: route.fulfill(status=404))
+    a.route(
+        small,
+        lambda route: route.fulfill(content_type="image/png", body=buf.getvalue()),
+    )
+    a.goto(origin + "/books?status=reading")
+    expect(a.locator(".covers img")).to_have_attribute("src", small)
+    expect(a.locator(".covers img")).to_be_visible()
+    a.locator(".cover-link").first.click()
+    expect(a.locator(".volume img")).to_have_attribute("src", small)
+    a.unroute(large)
+    a.route(
+        large,
+        lambda route: route.fulfill(content_type="image/png", body=buf.getvalue()),
+    )
+    a.reload()
+    expect(a.locator(".volume img")).to_have_attribute("src", large)
+    expect(a.locator(".volume img")).to_be_visible()
+    print("HD cover selection and automatic fallback passed")
     assert not errors, errors
     browser.close()
     server.shutdown()

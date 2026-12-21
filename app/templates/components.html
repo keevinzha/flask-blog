@@ -9,12 +9,19 @@
 {% endfor %}
 </div>
 {% endmacro %}
+{% macro book_cover(book,lazy=false) -%}
+  {% set cover, fallback = book.cover_images %}
+  {% if cover %}
+    <img {% if lazy %}loading="lazy" {% endif %}src="{{ cover }}"
+         {% if fallback %}data-cover-fallback="{{ fallback }}"{% endif %} alt="{{ book.title }}封面">
+  {% endif %}
+{%- endmacro %}
 {% macro shelf(books,status,compact=false,year=none) %}
 <div class="covers {{ 'compact' if compact }}">
 {% for b in books %}
   <div>
     <a class="cover-link" href="{{ url_for('main.book',book_id=b.id,status=status,year=year) }}">
-      {% if b.cover %}<img loading="lazy" src="{{ b.cover }}" alt="{{ b.title }}封面">{% endif %}
+      {{ book_cover(b,true) }}
       <span class="paper" {% if b.cover %}hidden{% endif %}>{{ b.title }}</span>
       <strong>{{ b.title }}</strong>
     </a>

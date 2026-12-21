@@ -21,7 +21,7 @@ from app.models import Draft, Revision, User, Article, Category, Tag, Series
 from app.models.article_activity import ArticleActivity
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from app.models.about import Book, Project
+from app.models.about import Book, Project, cover_urls
 from app.models.deep_work import DeepWorkSession, build_weeks_json
 from slugify import slugify
 
@@ -484,7 +484,10 @@ def _search_weread(query):
             and cover.startswith("https://")
             and len(cover) <= 256
         ):
-            volume["imageLinks"] = {"thumbnail": cover}
+            large, small = cover_urls(cover)
+            volume["imageLinks"] = {"thumbnail": small or cover}
+            if small and len(large) <= 256:
+                volume["imageLinks"]["large"] = large
         if (
             isinstance(link, str)
             and link.startswith("https://weread.qq.com/")

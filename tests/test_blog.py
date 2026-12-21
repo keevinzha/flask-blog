@@ -910,7 +910,7 @@ def test_book_autofill(app, monkeypatch):
     book = {
         "title": "三体",
         "author": "刘慈欣",
-        "cover": "https://cdn.weread.qq.com/test.jpg",
+        "cover": "https://cdn.weread.qq.com/weread/cover/12/123/s_123.jpg",
         "readerLink": "https://weread.qq.com/web/reader/test",
         "intro": "不需要发送给浏览器",
     }
@@ -946,7 +946,10 @@ def test_book_autofill(app, monkeypatch):
             "volumeInfo": {
                 "title": "三体",
                 "authors": ["刘慈欣"],
-                "imageLinks": {"thumbnail": book["cover"]},
+                "imageLinks": {
+                    "thumbnail": book["cover"],
+                    "large": "https://cdn.weread.qq.com/weread/cover/12/123/t9_123.jpg",
+                },
                 "infoLink": book["readerLink"],
             }
         },
@@ -985,3 +988,38 @@ def test_book_autofill_failure_and_deadline(app, monkeypatch):
         assert response.status_code == 504 and "超时" in response.json["error"]
     finally:
         done.set()
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        "https://cdn.weread.qq.com/weread/cover/16/yuewen_909893/",
+        "https://wfqqreader-1252317822.image.myqcloud.com/cover/363/33820363/",
+    ],
+)
+def test_high_resolution_book_covers(app, base):
+    from bs4 import BeautifulSoup
+    from app.models.about import cover_urls
+
+    small = base + "s_909893.jpg"
+    large = base + "t9_909893.jpg"
+    assert cover_urls(small) == cover_urls(large) == (large, small)
+    for custom in (
+        None,
+        small + "?signature=test",
+        "https://cdn.weread.qq.com/outpic/42/book.jpg",
+        "https://example.org/cover/363/33820363/s_909893.jpg",
+    ):
+        assert cover_urls(custom) == (custom, None)
+    with app.app_context():
+        db.session.get(Book, 1).cover = small
+        db.session.commit()
+    c = app.test_client()
+    for path in ("/", "/about", "/reading", "/books?status=all", "/books/1"):
+        page = c.get(path)
+        img = BeautifulSoup(page.text, "html.parser").select_one(
+            ".covers img, .volume img"
+        )
+        assert img["src"] == large and img["data-cover-fallback"] == small
+    with app.app_context():
+        assert db.session.get(Book, 1).cover == small
