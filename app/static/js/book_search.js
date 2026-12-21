@@ -1,45 +1,97 @@
-async function searchBook() {
-  const title = document.getElementById('title').value.trim();
-  if (!title) return;
+(() => {
+  'use strict';
+  const title = document.getElementById('title');
+  const button = document.getElementById('book-search');
+  const status = document.getElementById('book-search-status');
+  const choices = document.getElementById('book-choices');
+  let pending;
 
-  const resp = await fetch('/admin/books/search?q='+encodeURIComponent(title));
-  const data = await resp.json();
-  if (!data.items || data.items.length === 0) {
-    alert('未找到相关书籍');
-    return;
+  function setBusy(busy) {
+    button.disabled = busy;
+    button.textContent = busy ? '查询中…' : '自动填充';
   }
 
-  // 显示搜索结果
-  let resultsDiv = document.getElementById('book-choices');
-  if (!resultsDiv) {
-    resultsDiv = document.createElement('div');
-    resultsDiv.id = 'book-choices';
-    document.getElementById('book-search-form').querySelector('.form-group').appendChild(resultsDiv);
-  }
-
-  resultsDiv.replaceChildren();
-  data.items.forEach(({volumeInfo:info},i)=>{
-    const choice = document.createElement('button');
-    choice.type='button';
-    choice.className='btn btn-secondary';
-    choice.onclick=()=>selectBook(i);
-    const cover=info.imageLinks?.thumbnail?.replace('http:', 'https:');
-    if (cover?.startsWith('https://')) {
-      const img=new Image(40);
-      img.src=cover;
-      choice.append(img);
-    }
-    choice.append(info.title+' · '+(info.authors||[]).join(', '));
-    resultsDiv.append(choice);
+  title.addEventListener('input', () => {
+    pending?.abort();
+    pending = null;
+    setBusy(false);
+    choices.replaceChildren();
+    status.textContent = '自动填充会在微信读书中查询书名。';
   });
-  window._bookSearchResults = data.items;
-}
 
-function selectBook(index) {
-  const info = window._bookSearchResults[index].volumeInfo;
-  document.getElementById('author').value = (info.authors || []).join(', ');
-  document.getElementById('cover').value = info.imageLinks?.thumbnail?.replace('http:', 'https:') || '';
-  document.getElementById('url').value = info.infoLink || '';
-  document.getElementById('title').value = info.title;
-  document.getElementById('book-choices').innerHTML = '';
-}
+  function addChoice(info) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'btn btn-secondary';
+    const author = (info.authors || []).join(', ');
+    const cover = info.imageLinks?.thumbnail;
+    if (cover) {
+      const img = new Image(40);
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => img.remove();
+      img.src = cover;
+      row.append(img);
+    }
+    row.append([info.title, author].filter(Boolean).join(' · '));
+    row.onclick = () => {
+      title.value = info.title;
+      document.getElementById('author').value = author;
+      document.getElementById('cover').value = cover || '';
+      document.getElementById('url').value = info.infoLink || '';
+      choices.replaceChildren();
+      status.textContent = '已填入图书信息，请核对后保存。';
+      document.getElementById('author').focus();
+    };
+    choices.append(row);
+  }
+
+  button.addEventListener('click', async () => {
+    const query = title.value.trim();
+    choices.replaceChildren();
+    if (!query) {
+      status.textContent = '请先输入书名。';
+      title.focus();
+      return;
+    }
+    const controller = new AbortController();
+    pending = controller;
+    const timer = setTimeout(() => controller.abort(), 8000);
+    setBusy(true);
+    status.textContent = '正在查询微信读书…';
+    try {
+      const response = await fetch(button.dataset.url + '?' + new URLSearchParams({q: query}), {
+        signal: controller.signal,
+        headers: {Accept: 'application/json'}
+      });
+      if (pending !== controller) return;
+      if (response.redirected || response.status === 401) {
+        status.textContent = '登录已过期，请重新登录后再查询。';
+        return;
+      }
+      const data = await response.json();
+      if (pending !== controller) return;
+      if (!response.ok) {
+        status.textContent = data.error || '查询失败，请重试或手动填写。';
+        return;
+      }
+      if (!data.items.length) {
+        status.textContent = '没有找到相关书籍，试试缩短书名或手动填写。';
+        return;
+      }
+      data.items.forEach(item => addChoice(item.volumeInfo));
+      status.textContent = '请选择要填入的版本。';
+    } catch {
+      if (pending !== controller) return;
+      status.textContent = controller.signal.aborted
+        ? '搜索超时，请重试或手动填写。'
+        : '查询失败，请检查网络后重试或手动填写。';
+    } finally {
+      clearTimeout(timer);
+      if (pending === controller) {
+        pending = null;
+        setBusy(false);
+      }
+    }
+  });
+})();

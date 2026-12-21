@@ -14,8 +14,10 @@
     <div class="flex gap">
       <input id="title" name="title" type="text" class="admin-input" style="flex:1"
              value="{{ book.title if is_edit else '' }}" required>
-      <button type="button" class="btn btn-secondary" onclick="searchBook()">自动填充</button>
+      <button type="button" class="btn btn-secondary" id="book-search" data-url="{{ url_for('admin.book_search') }}" aria-controls="book-choices">自动填充</button>
     </div>
+    <div id="book-search-status" class="form-hint" role="status">自动填充会在微信读书中查询书名。</div>
+    <div id="book-choices"></div>
   </div>
 
   <div class="form-group">
@@ -56,5 +58,5 @@
 
 {% block extra_js %}
 <script src="/static/js/book_status.js?v=1"></script>
-<script src="{{ url_for('static', filename='js/book_search.js', v='20261219b') }}"></script>
+<script src="{{ url_for('static', filename='js/book_search.js', v='20261221a') }}"></script>
 {% endblock %}

@@ -5,8 +5,9 @@
 @File ：admin.py
 @IDE ：PyCharm
 """
-import os
 import json
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from http.client import HTTPException
 from datetime import date
 from flask import abort, Blueprint, render_template, redirect, url_for, request, flash, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
@@ -19,7 +20,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.models import Draft, Revision, User, Article, Category, Tag, Series
 from app.models.article_activity import ArticleActivity
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from app.models.about import Book, Project
 from app.models.deep_work import DeepWorkSession, build_weeks_json
 from slugify import slugify
@@ -443,22 +444,76 @@ def books():
     books = Book.query.order_by(Book.created_at.desc()).all()
     return render_template('admin/books.html', books=books)
 
-@admin.get('/books/search')
+
+# urlopen's socket timeout applies to each address, not the whole lookup.
+# Bound both the worker's wait and the number of background lookups.
+_book_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="book-search")
+_BOOK_TIMEOUT = 5
+
+
+def _search_weread(query):
+    params = urlencode(dict(keyword=query, maxIdx=0, fragmentSize=30, count=8))
+    req = Request(
+        "https://weread.qq.com/web/search/global?" + params,
+        headers={"User-Agent": "MaoWoBooks/1.0 (https://keevinzha.com)"},
+    )
+    with urlopen(req, timeout=3) as response:
+        data = json.loads(response.read(1024 * 1024))
+    if not isinstance(data, dict) or not isinstance(data.get("books"), list):
+        raise ValueError("Unexpected book search response")
+
+    items = []
+    for row in data["books"][:8]:
+        info = row.get("bookInfo") if isinstance(row, dict) else None
+        if not isinstance(info, dict):
+            continue
+        title = info.get("title")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        author = info.get("author")
+        cover = info.get("cover")
+        link = info.get("readerLink")
+        if not isinstance(link, str) or not link.startswith("https://weread.qq.com/"):
+            link = info.get("deepLink")
+        # Retain the response shape used by open editor tabs.
+        volume = {"title": title.strip()[:128]}
+        if isinstance(author, str) and author.strip():
+            volume["authors"] = [author.strip()[:64]]
+        if (
+            isinstance(cover, str)
+            and cover.startswith("https://")
+            and len(cover) <= 256
+        ):
+            volume["imageLinks"] = {"thumbnail": cover}
+        if (
+            isinstance(link, str)
+            and link.startswith("https://weread.qq.com/")
+            and len(link) <= 256
+        ):
+            volume["infoLink"] = link
+        items.append({"volumeInfo": volume})
+    if data["books"] and not items:
+        raise ValueError("No usable book records")
+    return items
+
+
+@admin.get("/books/search")
 @login_required
 def book_search():
-    key=os.environ.get('GOOGLE_BOOKS_API_KEY')
-    query=request.args.get('q','').strip()[:160]
-    if not key or not query:
-        return jsonify(items=[])
-    params=urlencode(dict(q=query,key=key,maxResults=8))
+    query = request.args.get("q", "").strip()[:160]
+    if not query:
+        return jsonify(items=[], error="请先输入书名。"), 400
+    lookup = _book_pool.submit(_search_weread, query)
     try:
-        with urlopen('https://www.googleapis.com/books/v1/volumes?'+params,timeout=6) as response:
-            items=json.load(response).get('items',[])
-    except (OSError,ValueError):
-        return jsonify(items=[]),502
-    fields=('title','authors','imageLinks','infoLink')
-    return jsonify(items=[{'volumeInfo':{k:v for k,v in item.get('volumeInfo',{}).items()
-                                         if k in fields}} for item in items])
+        items = lookup.result(timeout=_BOOK_TIMEOUT)
+    except (FutureTimeout, TimeoutError):
+        lookup.cancel()
+        return jsonify(items=[], error="搜索超时，请重试或手动填写。"), 504
+    except (OSError, HTTPException, ValueError):
+        return jsonify(
+            items=[], error="暂时无法查询微信读书，请稍后重试或手动填写。"
+        ), 502
+    return jsonify(items=items)
 
 
 def _set_book_status(book):

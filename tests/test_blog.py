@@ -897,3 +897,91 @@ def test_retired_series_settings_and_public_list(app):
     assert links("/blog/") + links("/blog/?page=2") == chapters[::-1]
     assert links("/blog/series/sample") == chapters[:10]
     assert c.get("/blog/?page=3").status_code == 404
+
+
+def test_book_autofill(app, monkeypatch):
+    from importlib import import_module
+    from urllib.parse import parse_qs, urlsplit
+    import json
+
+    admin = import_module("app.views.admin")
+    monkeypatch.delenv("GOOGLE_BOOKS_API_KEY", raising=False)
+    calls = []
+    book = {
+        "title": "三体",
+        "author": "刘慈欣",
+        "cover": "https://cdn.weread.qq.com/test.jpg",
+        "readerLink": "https://weread.qq.com/web/reader/test",
+        "intro": "不需要发送给浏览器",
+    }
+
+    def lookup(req, timeout):
+        url = urlsplit(req.full_url)
+        assert url.hostname == "weread.qq.com" and timeout < 5
+        calls.append(parse_qs(url.query)["keyword"][0])
+        rows = [
+            {"bookInfo": book},
+            None,
+            {"bookInfo": {}},
+            {
+                "bookInfo": {
+                    "title": "另一版",
+                    "cover": "javascript:bad",
+                    "readerLink": "javascript:bad",
+                }
+            },
+        ]
+        return io.BytesIO(json.dumps({"books": rows}).encode())
+
+    monkeypatch.setattr(admin, "urlopen", lookup)
+    path = "/admin/books/search"
+    assert app.test_client().get(path + "?q=abc").status_code == 302
+    c = browser(app)
+    assert c.get(path + "?q=+").status_code == 400
+    assert not calls
+    response = c.get(path, query_string={"q": " 三体 & 地球 "})
+    assert response.status_code == 200 and calls == ["三体 & 地球"]
+    assert response.json["items"] == [
+        {
+            "volumeInfo": {
+                "title": "三体",
+                "authors": ["刘慈欣"],
+                "imageLinks": {"thumbnail": book["cover"]},
+                "infoLink": book["readerLink"],
+            }
+        },
+        {"volumeInfo": {"title": "另一版"}},
+    ]
+    with app.app_context():
+        assert Book.query.count() == 1
+
+
+def test_book_autofill_failure_and_deadline(app, monkeypatch):
+    from importlib import import_module
+    from threading import Event
+
+    admin = import_module("app.views.admin")
+    c = browser(app)
+    url = "/admin/books/search?q=test"
+    for payload, status in [
+        (b'{"books":[]}', 200),
+        (b'{"error":"busy"}', 502),
+        (b"<html>", 502),
+    ]:
+        monkeypatch.setattr(admin, "urlopen", lambda *a, **kw: io.BytesIO(payload))
+        response = c.get(url)
+        assert response.status_code == status and response.json["items"] == []
+
+    done = Event()
+
+    def slow_request(*args, **kwargs):
+        done.wait(2)
+        return io.BytesIO(b'{"books":[]}')
+
+    monkeypatch.setattr(admin, "urlopen", slow_request)
+    monkeypatch.setattr(admin, "_BOOK_TIMEOUT", 0.05)
+    try:
+        response = c.get(url)
+        assert response.status_code == 504 and "超时" in response.json["error"]
+    finally:
+        done.set()

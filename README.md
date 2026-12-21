@@ -27,7 +27,7 @@
 
 ## 运行和验证
 
-Python 3.10 及以上，Node/npm 仅用于安装本地前端资源。生产沿用原有 Flask、MySQL、Redis 和 Gunicorn 启动方式。应用从环境读取 SECRET_KEY、DATABASE_URL、REDIS_URL 和 FLASK_CONFIG。Google Books 自动填充在服务器端读取 GOOGLE_BOOKS_API_KEY。
+Python 3.10 及以上，Node/npm 仅用于安装本地前端资源。生产沿用原有 Flask、MySQL、Redis 和 Gunicorn 启动方式。应用从环境读取 SECRET_KEY、DATABASE_URL、REDIS_URL 和 FLASK_CONFIG。书籍管理的「自动填充」由服务端向微信读书查询书名，选择候选项后填入书名、作者、封面和链接。查询最多等待 5 秒，失败可重试或手填。查询不需要 Google Books 密钥。
 
 ~~~sh
 python3 -m venv .venv

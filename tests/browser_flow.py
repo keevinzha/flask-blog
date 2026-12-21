@@ -370,6 +370,61 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     expect(c.locator("#source")).to_have_value("第二段")
     check_history(["恢复", "手动保存", "手动保存"])
     print("rolling draft, button/shortcut checkpoints and restore passed")
+
+    for page in (a, b):
+        page.goto(origin + "/admin/books/new")
+        lookup = page.get_by_role("button", name="自动填充")
+        notice = page.locator("#book-search-status")
+        lookup.click()
+        expect(notice).to_contain_text("请先输入书名")
+        page.fill("#title", "测试图书")
+        page.fill("#author", "手填作者")
+        endpoint = "**/admin/books/search?*"
+        page.route(
+            endpoint, lambda route: route.fulfill(status=500, body="<html>error</html>")
+        )
+        lookup.click()
+        expect(notice).to_contain_text("查询失败")
+        expect(page.locator("#author")).to_have_value("手填作者")
+        page.unroute(endpoint)
+        page.route(endpoint, lambda route: route.fulfill(json={"items": []}))
+        lookup.click()
+        expect(notice).to_contain_text("没有找到")
+        page.unroute(endpoint)
+        page.route(
+            endpoint,
+            lambda route: route.fulfill(
+                json={
+                    "items": [
+                        {
+                            "volumeInfo": {
+                                "title": "测试图书（第二版）",
+                                "authors": ["示例作者"],
+                                "imageLinks": {
+                                    "thumbnail": "https://cdn.weread.qq.com/test.jpg"
+                                },
+                                "infoLink": "https://weread.qq.com/web/reader/test",
+                            }
+                        }
+                    ]
+                }
+            ),
+        )
+        lookup.click()
+        page.locator("#book-choices button").click()
+        expect(page.locator("#title")).to_have_value("测试图书（第二版）")
+        expect(page.locator("#author")).to_have_value("示例作者")
+        expect(page.locator("#cover")).to_have_value(
+            "https://cdn.weread.qq.com/test.jpg"
+        )
+        expect(page.locator("#url")).to_have_value(
+            "https://weread.qq.com/web/reader/test"
+        )
+        expect(page.locator(".book-switch input")).to_be_checked()
+        expect(page.locator("#finished_year")).to_be_hidden()
+        assert page.url.endswith("/admin/books/new")
+        page.unroute(endpoint)
+    print("desktop/mobile autofill, failed search, retry and selection passed")
     assert not errors, errors
     browser.close()
     server.shutdown()
