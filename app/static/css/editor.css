@@ -20,7 +20,6 @@
 .workspace #source,#preview {border:0;border-radius:0;overflow:auto;padding:18px 22px 20vh;resize:none;min-height:0;min-width:0;overflow-wrap:anywhere}
 .workspace #source {font:16px/1.85 ui-monospace,monospace;scroll-padding-bottom:20vh}
 #preview {border-left:1px solid var(--line)}
-#preview h1 {font-size:2rem;line-height:1.4}
 #toolbar {padding:9px 0 max(9px,env(safe-area-inset-bottom));overflow:auto;flex:none}
 #toolbar button {font-size:14px}
 #toggle,[data-mode=edit] #preview,[data-mode=preview] #source,[data-mode=preview] #toolbar,[data-mode=preview] #fields {display:none}

@@ -15,8 +15,8 @@
 .journal a,.journal a:visited,.prose a,.prose a:visited {color:var(--accent,var(--tech));text-decoration:none}
 .journal a:hover,.prose a:hover {text-decoration:underline;text-underline-offset:4px}
 :focus-visible {outline:3px solid #558eca;outline-offset:4px}
-.journal h1,.journal h2,.journal h3 {line-height:1.4;letter-spacing:0;font-weight:650}
-.journal h1 {font-size:2rem;margin:16px 0}
+.journal h1,.journal h2,.journal h3,#preview > h1,.prose :is(h2,h3,h4,h5,h6) {line-height:1.4;letter-spacing:0;font-weight:650}
+.journal h1,#preview > h1 {font-size:2rem;margin:16px 0}
 .journal h2 {font-size:1.32rem;margin:2.1rem 0 1rem}
 .wrap {width:min(1080px,calc(100% - 80px));margin-inline:auto}
 .masthead {border-bottom:1px solid var(--line);position:relative;z-index:20;background:var(--body-background)}
@@ -89,6 +89,13 @@ summary {cursor:pointer}
 .meta,.crumb {font-size:14px}
 .prose.markdown {max-width:720px;line-height:1.85;font-size:17px;letter-spacing:0;margin:32px 0;color:var(--ink);overflow-wrap:anywhere}
 [data-section=reading] .prose {font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:18px}
+/* The page title occupies h1. TocExtension(baselevel=2) maps Markdown # to h2, ## to h3. */
+.prose h2 {font-size:1.8125rem;margin:2.5rem 0 1rem}
+.prose h3 {font-size:1.625rem;margin:2.25rem 0 1rem}
+.prose h4 {font-size:1.3125rem;margin:1.75rem 0 .75rem}
+.prose h5 {font-size:1.125rem}
+.prose h6 {font-size:1em}
+.prose.markdown > :first-child {margin-top:0}
 .prose img,.journal img {max-width:100%}
 .prose pre,.prose table,.prose .highlight,.prose div.arithmatex,.prose mjx-container {max-width:100%;overflow-x:auto;overflow-y:hidden}
 .prose table {display:block;width:max-content}
@@ -125,7 +132,10 @@ summary {cursor:pointer}
  .wrap {width:calc(100% - 36px)}
  .layout {margin-block:26px 40px}
  .journal .brand {font-size:20px}
- .journal .intro h1,.journal h1 {font-size:1.75rem}
+ .journal .intro h1,.journal h1,#preview > h1 {font-size:1.75rem}
+ .prose h2 {font-size:1.625rem}
+ .prose h3 {font-size:1.5rem;margin-top:2rem}
+ .prose h4 {font-size:1.25rem}
  .intro {margin-bottom:20px}
  .intro p {font-size:15px}
  .gateways {grid-template-columns:1fr;margin-bottom:24px;gap:10px}

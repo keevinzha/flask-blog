@@ -299,6 +299,9 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     expect(c.locator("#title")).to_have_value("手打标题")
     expect(c.locator("#source")).to_have_value("紧接着写下的正文")
     c.fill("#source", "## 小节\n\n第一段")
+    expect(c.locator("#preview .prose").get_by_role("heading", name="小节")).to_have_css(
+        "font-size", "26px"
+    )
     c.fill("#title", "手动指定标题")
     c.fill("#source", "# 保留正文里的标题\n第二段")
     c.click("#save")
@@ -333,6 +336,11 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     expect(b.locator("#source")).to_have_value("## 小标题\n正文")
     b.click("#save")
     saved(b)
+    b.click("#toggle")
+    expect(b.locator("#preview .prose").get_by_role("heading", name="小标题")).to_have_css(
+        "font-size", "24px"
+    )
+    b.click("#toggle")
     print("typed, pasted, manual and imported titles passed")
     c.goto(origin + "/admin/articles/new")
     c.fill("#title", "版本频率")
