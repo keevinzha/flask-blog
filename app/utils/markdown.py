@@ -210,11 +210,12 @@ def render_markdown(content, title=None):
             "pymdownx.tilde": {"subscript": False},
         },
     )
-    # A closing currency symbol followed by a digit is not a TeX delimiter.
+    # Allow a soft line break before the closing dollar, but keep the
+    # whitespace and currency guards for prose such as "$100，$200".
     inline = md.inlinePatterns["arithmatex-inline"]
     inline.compiled_re = re.compile(
         inline.compiled_re.pattern.replace(
-            r"(?<!\s)(?:\$)", r"(?<!\s)(?:\$)(?!\d)"
+            r"(?<!\s)(?:\$)", r"(?<!\s)(?:[ \t]*\n[ \t]*)?(?:\$)(?!\d)"
         ).replace(r"(\$)(?!\s)", r"(\$)(?!\s|\d[\d,.]*(?:[，。；、元]|\s|$))"),
         inline.compiled_re.flags,
     )

@@ -138,6 +138,10 @@ with TemporaryDirectory() as temp, sync_playwright() as playwright:
     url = a.url
     assert "/admin/write/" in url
     expect(a.locator("mjx-container")).to_have_count(2)
+    inline_math = a.locator("#preview span.arithmatex")
+    expect(inline_math).to_have_css("overflow-x", "visible")
+    expect(inline_math.locator("mjx-container")).to_have_css("overflow-x", "visible")
+    expect(a.locator("#preview div.arithmatex")).to_have_css("overflow-x", "auto")
     a.locator("#source").evaluate("el=>{el.scrollTop=0;el.setSelectionRange(0,0)}")
     a.locator("#preview").evaluate("el=>el.scrollTop=0")
     a.screenshot(path=str(out / "editor-desktop.png"))

@@ -97,10 +97,13 @@ summary {cursor:pointer}
 .prose h6 {font-size:1em}
 .prose.markdown > :first-child {margin-top:0}
 .prose img,.journal img {max-width:100%}
-.prose pre,.prose table,.prose .highlight,.prose div.arithmatex,.prose mjx-container {max-width:100%;overflow-x:auto;overflow-y:hidden}
+.prose pre,.prose table,.prose .highlight,.prose div.arithmatex {max-width:100%;overflow-x:auto;overflow-y:hidden}
 .prose table {display:block;width:max-content}
-.prose span.arithmatex {display:inline-block;max-width:100%;overflow:auto;vertical-align:middle}
-.prose .arithmatex {padding:3px 0}
+/* Only display equations scroll. Keep inline math on the text baseline. */
+.prose div.arithmatex {padding:3px 0}
+.prose span.arithmatex mjx-math {max-width:100%;white-space:normal;line-height:1.25}
+.prose span.arithmatex mjx-math > * {white-space:nowrap;line-height:0}
+.prose span.arithmatex mjx-assistive-mml {max-width:1px}
 .prose pre {padding:16px;line-height:1.6;font-size:14px;white-space:pre}
 .prose details {overflow:auto}
 .neighbours {border-top:1px solid var(--line);padding:18px 0;font-size:15px;align-items:flex-start}

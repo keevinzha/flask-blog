@@ -550,6 +550,18 @@ def test_rendering_edges():
     assert "$$" not in value
 
 
+def test_inline_math_closing_dollar_after_soft_break():
+    formula = r"p\sum_{k=2}^{\infty}k(k-1)(1-p)^{k-1}"
+    source = f"把$k=1$代入${formula}\n$可以发现这一项等于0。"
+    html = render_markdown(source)[0]
+    assert html.count('class="arithmatex"') == 2
+    assert rf"\({formula}\)</span>可以发现" in html
+    assert "$" not in html
+    # A blank line, a currency amount or code must not create a formula.
+    literal = "价格 $100\n$200\n\n$x\n\n$另一个段落\n\n`$k$`"
+    assert "arithmatex" not in render_markdown(literal)[0]
+
+
 def test_cos_process_environment(app, monkeypatch):
     from unittest.mock import patch
     from app.views.uploads import put_image
