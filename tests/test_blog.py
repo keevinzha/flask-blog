@@ -78,6 +78,18 @@ def create(c):
     return BASE + data["id"], first.json
 
 
+def test_decision_tool(app):
+    guest = app.test_client()
+    path = "/playground/universal-decision-maker"
+    assert f'href="{path}"' in guest.get("/playground").text
+    assert path in guest.get("/sitemap.xml").text
+    page = guest.get(path)
+    assert page.status_code == 200
+    assert 'id="decision"' in page.text
+    for asset in ("css/decision.css", "js/decision.js", "js/toss.js"):
+        assert guest.get("/static/" + asset).status_code == 200
+
+
 def test_cat_album_and_downloads(app):
     from xml.etree import ElementTree
 

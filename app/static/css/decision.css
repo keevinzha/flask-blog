@@ -1,0 +1,70 @@
+.journal .layout:has(.decision) {margin-block:26px 48px}
+.decision {position:relative;text-align:center;--border:color-mix(in srgb,var(--ink) 19%,var(--body-background))}
+.decision .crumb {position:absolute;left:0;top:10px}
+.journal .decision h1 {margin:0 0 5px;letter-spacing:.06em}
+.decision p {margin:0;color:var(--muted);font-size:15px}
+.decision form {max-width:540px;margin:auto}
+.decision button {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  padding:0;background:transparent;border:0;color:inherit;cursor:pointer;
+  font:inherit;font-size:14px;border-radius:6px;min-height:36px
+}
+.decision button:disabled {cursor:default}
+.decision button svg {width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.decision .stage {display:block;width:100%;margin:2px auto 6px;touch-action:manipulation}
+.decision canvas {display:block;width:100%;height:auto;margin:auto}
+.decision fieldset {border:0;margin:0;padding:0 8px;min-width:0}
+.decision .prompt,.decision .controls {display:flex;align-items:center;justify-content:space-between}
+.decision .prompt label {font-weight:650;font-size:17px}
+.decision button[type=reset],.decision .choice button,.decision .close {color:var(--muted)}
+.decision #choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 4px}
+.decision input,.decision .choice {
+  display:flex;align-items:center;color:var(--ink);font:inherit;font-size:16px;
+  border:1px solid var(--border);border-radius:10px;background:var(--body-background);
+  height:48px;width:100%;min-width:0;padding:0 14px;box-sizing:border-box
+}
+.decision #question {margin-top:5px}
+.decision input::placeholder {color:color-mix(in srgb,var(--muted) 85%,transparent)}
+.decision .choice {padding:0 4px 0 14px}
+.decision .choice label {font-size:14px;color:var(--accent);font-weight:600;white-space:nowrap;padding-right:12px;border-right:1px solid var(--line);line-height:1.3}
+.decision .choice input {border:0;height:100%;background:none;padding:0 10px;outline:0}
+.decision .choice:focus-within,.decision #question:focus {border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent);outline:0}
+.decision .choice button,.decision .close {flex:none;width:36px}
+.decision button[hidden] {display:none}
+.decision #add {font-weight:550;color:var(--accent)}
+.decision #add:disabled {color:var(--muted);opacity:.6}
+.decision .controls span {color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.decision .throw,.decision #edit {
+  width:100%;min-height:50px;background:var(--accent);color:var(--body-background);
+  font-size:16px;font-weight:600;border-radius:10px
+}
+.decision fieldset .throw {margin:12px 0 0;letter-spacing:.08em}
+.decision #edit {color:var(--ink);background:var(--surface);border:1px solid var(--line)}
+.decision .throw:hover:enabled {filter:brightness(1.12)}
+.decision button:not(.stage,.throw,#edit):hover:enabled {background:var(--surface);color:var(--ink)}
+.decision dialog {
+  width:min(380px,calc(100% - 32px));max-height:90dvh;padding:32px 24px 24px;
+  color:var(--ink);background:var(--body-background);border:1px solid var(--line);
+  border-radius:20px;box-shadow:0 16px 64px #09191133;box-sizing:border-box
+}
+.decision dialog::backdrop {background:#0a1b1b69;backdrop-filter:blur(4px)}
+.decision .close {position:absolute;right:8px;top:8px}
+.decision #topic {padding:0 14px}
+.decision dialog canvas {max-width:260px;margin:6px auto}
+.decision dialog h2 {margin:4px 0 24px;font-size:1.65rem}
+.decision .actions {display:flex;gap:10px}
+@media (max-width:600px) {
+  .journal .layout:has(.decision) {margin-top:18px}
+  .decision .crumb {font-size:12px}
+  .decision .stage {margin:8px auto}
+  .decision fieldset {padding:0}
+  .decision #choices {grid-template-columns:1fr;gap:10px;margin-top:10px}
+  .decision p {font-size:14px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .decision dialog[open] {animation:arrive .22s ease-out}
+  @keyframes arrive {from {transform:translateY(12px) scale(.96);opacity:0}}
+}
+.decision form {position:relative}
+.decision #skip {color:var(--accent);background:var(--body-background);padding:0 10px;border:1px solid var(--line);position:absolute;right:0;top:0;box-shadow:0 2px 6px #0001}
+.decision fieldset:disabled {opacity:.6}

@@ -43,6 +43,12 @@ def header_cat():
 
 TOOLS = [
     dict(
+        name="决策器",
+        path="/playground/universal-decision-maker",
+        order=-1,
+        description="两个选项抛硬币，三个起掷骰子。让猫窝帮你选一个。",
+    ),
+    dict(
         name="小猫头像册",
         path="/playground/cats",
         order=0,

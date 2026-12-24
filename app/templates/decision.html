@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}决策器 · 猫窝{% endblock %}
+{% block description %}写下选项，抛一枚猫咪硬币，或掷一颗多面骰子。{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/decision.css') }}">{% endblock %}
+{% block content %}
+<div class="decision">
+  <a class="crumb" href="{{ url_for('main.playground') }}">← Playground</a>
+  <header>
+    <h1>决策器</h1>
+    <p>两个选项抛硬币，三个及以上掷骰子。</p>
+  </header>
+  <form id="decision" autocomplete="off">
+    <button class="stage" type="submit" aria-label="抛硬币">
+      <canvas width="1080" height="544" aria-hidden="true"></canvas>
+    </button>
+    <button type="button" id="skip" hidden>直接看结果 →</button>
+    <noscript>请启用 JavaScript 后再投掷。</noscript>
+    <fieldset>
+      <div class="prompt">
+        <label for="question">要决定什么？</label>
+        <button type="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6m-6 0a8.3 8.3 0 1 1 .6 6"/></svg>重置</button>
+      </div>
+      <input id="question" maxlength="120" placeholder="例如，周末去哪里玩？（选填）">
+      <div id="choices"></div>
+      <div class="controls">
+        <button id="add" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>添加选项</button>
+        <span id="odds" aria-live="polite"></span>
+      </div>
+      <button class="throw" type="submit" disabled>抛硬币</button>
+    </fieldset>
+  </form>
+  <template id="choice">
+    <div class="choice">
+      <label></label>
+      <input maxlength="80">
+      <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+  </template>
+  <dialog aria-labelledby="winner" aria-describedby="face">
+    <button class="close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    <p id="topic"></p>
+    <canvas width="1080" height="544" aria-hidden="true"></canvas>
+    <p id="face"></p>
+    <h2 id="winner"></h2>
+    <div class="actions">
+      <button type="button" id="edit">修改选项</button>
+      <button type="button" class="throw" id="again" autofocus>再抛一次</button>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+{% block extra_js %}<script type="module" src="{{ url_for('static', filename='js/decision.js') }}"></script>{% endblock %}

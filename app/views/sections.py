@@ -139,6 +139,11 @@ def playground():
     )
 
 
+@main.get("/playground/universal-decision-maker")
+def decision():
+    return render_template("decision.html", active="playground")
+
+
 @main.get("/playground/cats")
 def cat_gallery():
     return render_template("cats.html", active="playground", cats=CAT_MARKS)
